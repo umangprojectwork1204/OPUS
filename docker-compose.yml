@@ -1,0 +1,48 @@
+# Local, free stack: PostgreSQL + OPUS API (+ optional local LLM via Ollama).
+#   docker compose up -d db api          # API on http://localhost:8000/docs
+#   docker compose run --rm api python -m app.seed
+#   docker compose --profile ai up -d    # also start Ollama, then: docker compose exec ollama ollama pull qwen2.5:7b-instruct
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: opus_owner
+      POSTGRES_PASSWORD: opus
+      POSTGRES_DB: opus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/docker/init-roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opus_owner -d opus"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: ./backend
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      OPUS_ENV: development
+      OPUS_DATABASE_URL: postgresql+psycopg://opus_app:opus@db:5432/opus
+      OPUS_MIGRATION_DATABASE_URL: postgresql+psycopg://opus_owner:opus@db:5432/opus
+      OPUS_JWT_SECRET: change-me-local-dev-secret-at-least-32-characters
+      OPUS_EXTRACTOR: heuristic        # set to "ensemble" when Ollama runs
+      OPUS_LLM_PROVIDER: none          # set to "ollama" when Ollama runs
+      OPUS_OLLAMA_URL: http://ollama:11434
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    ports: ["8000:8000"]
+    volumes:
+      - storage:/data
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    volumes:
+      - ollama:/root/.ollama
+    ports: ["11434:11434"]
+
+volumes:
+  pgdata:
+  storage:
+  ollama:
