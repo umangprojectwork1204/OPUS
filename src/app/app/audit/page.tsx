@@ -5,11 +5,13 @@ import { Download, Search, ShieldAlert, ShieldCheck } from "lucide-react";
 import { Button, Card, PageHeader, Pill, cn, inputCls } from "@/components/ui";
 import { useStore, verifyAuditChain } from "@/lib/store";
 import { formatDateTime } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 
 const PAGE = 50;
 
 export default function AuditPage() {
   const { state } = useStore();
+  const { t, L } = useT();
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
   const [limit, setLimit] = useState(PAGE);
@@ -36,16 +38,16 @@ export default function AuditPage() {
   return (
     <div className="animate-in">
       <PageHeader
-        title="Audit log"
-        description="Append-only record of every upload, correction, decision, export and setting change."
-        actions={<Button variant="secondary" onClick={download}><Download className="size-4" /> Export JSON</Button>}
+        title={t("nav.audit")}
+        description={L("Append-only record of every upload, correction, decision, export and setting change.", "Unveränderbares Protokoll aller Uploads, Korrekturen, Entscheidungen, Exporte und Einstellungsänderungen.")}
+        actions={<Button variant="secondary" onClick={download}><Download className="size-4" /> {L("Export JSON", "JSON exportieren")}</Button>}
       />
 
       <div className={cn("mb-4 flex items-start gap-3 rounded-xl border p-4 text-sm", chain.ok ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-500/10 dark:text-emerald-200" : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900/50 dark:bg-rose-500/10 dark:text-rose-200")}>
         {chain.ok ? <ShieldCheck className="mt-0.5 size-4 shrink-0" /> : <ShieldAlert className="mt-0.5 size-4 shrink-0" />}
         <p>
-          {chain.ok ? <><strong>Hash chain verified.</strong> All {state.audit.length} events link to their predecessor, so no entry has been altered or removed.</> : <><strong>Hash chain broken at event #{chain.brokenAtSeq}.</strong> The log has been modified outside the application.</>}
-          <span className="mt-0.5 block text-xs opacity-75">Demo uses a lightweight hash. Production will use SHA-256 with server-side, write-once storage.</span>
+          {chain.ok ? <><strong>{L("Hash chain verified.", "Hash-Kette geprüft.")}</strong> {L(`All ${state.audit.length} events link to their predecessor, so no entry has been altered or removed.`, `Alle ${state.audit.length} Ereignisse sind mit ihrem Vorgänger verkettet – kein Eintrag wurde verändert oder entfernt.`)}</> : <><strong>{L(`Hash chain broken at event #${chain.brokenAtSeq}.`, `Hash-Kette bei Ereignis #${chain.brokenAtSeq} unterbrochen.`)}</strong></>}
+          <span className="mt-0.5 block text-xs opacity-75">{L("The browser demo uses a lightweight hash; the backend uses SHA-256 and an append-only database table.", "Die Browser-Demo nutzt einen einfachen Hash; das Backend nutzt SHA-256 und eine nur anfügbare Datenbanktabelle.")}</span>
         </p>
       </div>
 
@@ -53,10 +55,10 @@ export default function AuditPage() {
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row dark:border-slate-800">
           <div className="relative flex-1 sm:max-w-sm">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search actor, invoice, detail…" className={cn(inputCls, "pl-9")} aria-label="Search audit log" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search actor, invoice, detail…", "Person, Rechnung, Detail suchen…")} className={cn(inputCls, "pl-9")} aria-label={L("Search audit log", "Protokoll durchsuchen")} />
           </div>
-          <select value={type} onChange={(e) => setType(e.target.value)} className={cn(inputCls, "sm:w-48")} aria-label="Event type">
-            <option value="all">All event types</option>
+          <select value={type} onChange={(e) => setType(e.target.value)} className={cn(inputCls, "sm:w-48")} aria-label={L("Event type", "Ereignistyp")}>
+            <option value="all">{L("All event types", "Alle Ereignistypen")}</option>
             {types.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </div>
@@ -64,7 +66,7 @@ export default function AuditPage() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                <th className="px-5 py-3">#</th><th className="px-3 py-3">Time</th><th className="px-3 py-3">Actor</th><th className="px-3 py-3">Event</th><th className="px-3 py-3">Detail</th><th className="px-5 py-3">Hash</th>
+                <th className="px-5 py-3">#</th><th className="px-3 py-3">{L("Time", "Zeit")}</th><th className="px-3 py-3">{L("Actor", "Person")}</th><th className="px-3 py-3">{L("Event", "Ereignis")}</th><th className="px-3 py-3">Detail</th><th className="px-5 py-3">Hash</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -86,7 +88,7 @@ export default function AuditPage() {
         </div>
         {list.length > limit && (
           <div className="border-t border-slate-100 p-3 text-center dark:border-slate-800">
-            <Button variant="ghost" size="sm" onClick={() => setLimit((l) => l + PAGE)}>Show more ({list.length - limit} remaining)</Button>
+            <Button variant="ghost" size="sm" onClick={() => setLimit((l) => l + PAGE)}>{L("Show more", "Mehr anzeigen")} ({list.length - limit})</Button>
           </div>
         )}
       </Card>

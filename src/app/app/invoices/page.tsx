@@ -9,20 +9,21 @@ import { useToast } from "@/components/toast";
 import { useStore } from "@/lib/store";
 import { formatMoney } from "@/lib/money";
 import { formatDate, relativeTime } from "@/lib/format";
+import { useT, type MessageKey } from "@/lib/i18n";
 import type { Invoice } from "@/lib/types";
 
-const TABS = [
-  { key: "all", label: "All" },
-  { key: "open", label: "Needs review" },
-  { key: "awaiting_approval", label: "Awaiting approval" },
-  { key: "approved", label: "Approved" },
-  { key: "exported", label: "Exported" },
-  { key: "rejected", label: "Rejected" },
+const TABS: { key: string; label: MessageKey | "all" }[] = [
+  { key: "all", label: "all" },
+  { key: "open", label: "status.exception" },
+  { key: "awaiting_approval", label: "status.awaiting_approval" },
+  { key: "approved", label: "status.approved" },
+  { key: "exported", label: "status.exported" },
+  { key: "rejected", label: "status.rejected" },
 ];
 
 function matches(inv: Invoice, tab: string) {
   if (tab === "all") return true;
-  if (tab === "open") return inv.status === "exception" || inv.status === "returned";
+  if (tab === "open") return ["exception", "returned", "on_hold"].includes(inv.status);
   return inv.status === tab;
 }
 
@@ -36,11 +37,12 @@ export default function InvoicesPage() {
 
 function InvoicesInner() {
   const { state, evaluationOf, exportApproved, check } = useStore();
+  const { t, L, locale } = useT();
   const toast = useToast();
   const params = useSearchParams();
   const router = useRouter();
   const statusParam = params.get("status") ?? "all";
-  const tab = statusParam === "exception" || statusParam === "returned" ? "open" : statusParam;
+  const tab = ["exception", "returned", "on_hold"].includes(statusParam) ? "open" : statusParam;
   const [q, setQ] = useState(params.get("q") ?? "");
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -65,7 +67,7 @@ function InvoicesInner() {
     a.click();
     URL.revokeObjectURL(a.href);
     setExportOpen(false);
-    toast(`${approved.length} invoice(s) exported to CSV.`);
+    toast(L(`${approved.length} invoice(s) exported to CSV.`, `${approved.length} Rechnung(en) als CSV exportiert.`));
   };
 
   const setTab = (k: string) => router.replace(k === "all" ? "/app/invoices/" : `/app/invoices/?status=${k}`);
@@ -73,14 +75,14 @@ function InvoicesInner() {
   return (
     <div className="animate-in">
       <PageHeader
-        title="Invoices"
-        description="All incoming invoices with their processing outcome."
+        title={t("nav.invoices")}
+        description={L("All incoming invoices with their processing outcome.", "Alle Eingangsrechnungen mit Verarbeitungsergebnis.")}
         actions={
           <>
             <Button variant="secondary" onClick={() => setExportOpen(true)} disabled={!approved.length || !canExport.ok} title={canExport.reason}>
-              <Download className="size-4" /> Export approved ({approved.length})
+              <Download className="size-4" /> {L("Export approved", "Freigegebene exportieren")} ({approved.length})
             </Button>
-            <LinkButton href="/app/upload/"><Upload className="size-4" /> Upload</LinkButton>
+            <LinkButton href="/app/upload/"><Upload className="size-4" /> {t("nav.upload")}</LinkButton>
           </>
         }
       />
@@ -88,33 +90,33 @@ function InvoicesInner() {
       <Card>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 lg:flex-row lg:items-center lg:justify-between dark:border-slate-800">
           <div className="-mx-1 flex gap-1 overflow-x-auto px-1" role="tablist">
-            {TABS.map((t) => {
-              const n = state.invoices.filter((i) => matches(i, t.key)).length;
+            {TABS.map((tb) => {
+              const n = state.invoices.filter((i) => matches(i, tb.key)).length;
               return (
                 <button
-                  key={t.key}
+                  key={tb.key}
                   role="tab"
-                  aria-selected={tab === t.key}
-                  onClick={() => setTab(t.key)}
+                  aria-selected={tab === tb.key}
+                  onClick={() => setTab(tb.key)}
                   className={cn(
                     "flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium",
-                    tab === t.key ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
+                    tab === tb.key ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800",
                   )}
                 >
-                  {t.label}
-                  <span className={cn("tabular text-xs", tab === t.key ? "opacity-70" : "text-slate-400")}>{n}</span>
+                  {tb.label === "all" ? L("All", "Alle") : t(tb.label)}
+                  <span className={cn("tabular text-xs", tab === tb.key ? "opacity-70" : "text-slate-400")}>{n}</span>
                 </button>
               );
             })}
           </div>
           <div className="relative lg:w-72">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search number, supplier, PO…" className={cn(inputCls, "pl-9")} aria-label="Search invoices" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Search number, supplier, PO…", "Nummer, Lieferant, Bestellung suchen…")} className={cn(inputCls, "pl-9")} aria-label={L("Search invoices", "Rechnungen suchen")} />
           </div>
         </div>
 
         {list.length === 0 ? (
-          <EmptyState icon={<Inbox className="size-5" />} title="No invoices here" text={q ? `Nothing matches “${q}”.` : "There are no invoices with this status."} />
+          <EmptyState icon={<Inbox className="size-5" />} title={L("No invoices here", "Keine Rechnungen")} text={q ? t("nav.noResults", { q }) : L("There are no invoices with this status.", "Es gibt keine Rechnungen mit diesem Status.")} />
         ) : (
           <>
             {/* Desktop table */}
@@ -122,13 +124,13 @@ function InvoicesInner() {
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-100 text-left text-xs font-medium uppercase tracking-wide text-slate-500 dark:border-slate-800">
-                    <th className="px-5 py-3">Invoice</th>
-                    <th className="px-3 py-3">Supplier</th>
-                    <th className="px-3 py-3">Issued</th>
-                    <th className="px-3 py-3 text-right">Gross</th>
-                    <th className="px-3 py-3">PO match</th>
-                    <th className="px-3 py-3">Checks</th>
-                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">{t("common.invoice")}</th>
+                    <th className="px-3 py-3">{t("common.supplier")}</th>
+                    <th className="px-3 py-3">{t("common.issued")}</th>
+                    <th className="px-3 py-3 text-right">{t("common.gross")}</th>
+                    <th className="px-3 py-3">{t("common.poMatch")}</th>
+                    <th className="px-3 py-3">{t("common.checks")}</th>
+                    <th className="px-5 py-3">{t("common.status")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -143,16 +145,16 @@ function InvoicesInner() {
                             </span>
                             <span>
                               <span className="block font-medium group-hover:text-brand-600 dark:group-hover:text-brand-400">{i.id}</span>
-                              <span className="block text-xs text-slate-500">{i.number || "—"} · {relativeTime(i.receivedAt)}</span>
+                              <span className="block text-xs text-slate-500">{i.number || "—"} · {relativeTime(i.receivedAt, Date.now(), locale)}</span>
                             </span>
                           </Link>
                         </td>
-                        <td className="max-w-56 truncate px-3 py-3">{i.supplierName || <span className="text-slate-400">Unknown</span>}</td>
+                        <td className="max-w-56 truncate px-3 py-3">{i.supplierName || <span className="text-slate-400">{t("common.unknownSupplier")}</span>}</td>
                         <td className="tabular px-3 py-3 text-slate-600 dark:text-slate-400">{formatDate(i.issueDate)}</td>
                         <td className="tabular px-3 py-3 text-right font-medium">{formatMoney(i.grossCents, i.currency)}</td>
                         <td className="px-3 py-3"><MatchBadge outcome={ev.match.outcome} /></td>
                         <td className="px-3 py-3 text-xs">
-                          {ev.errors ? <span className="text-rose-600 dark:text-rose-400">{ev.errors} error{ev.errors > 1 && "s"}</span> : ev.warnings ? <span className="text-amber-600 dark:text-amber-400">{ev.warnings} warning{ev.warnings > 1 && "s"}</span> : <span className="text-emerald-600 dark:text-emerald-400">All passed</span>}
+                          {ev.errors ? <span className="text-rose-600 dark:text-rose-400">{t("common.errors", { n: ev.errors })}</span> : ev.warnings ? <span className="text-amber-600 dark:text-amber-400">{t("common.warnings", { n: ev.warnings })}</span> : <span className="text-emerald-600 dark:text-emerald-400">{t("common.allPassed")}</span>}
                         </td>
                         <td className="px-5 py-3"><StatusBadge status={i.status} /></td>
                       </tr>
@@ -170,7 +172,7 @@ function InvoicesInner() {
                       <span className="font-medium">{i.id}</span>
                       <span className="tabular font-medium">{formatMoney(i.grossCents, i.currency)}</span>
                     </div>
-                    <p className="mt-0.5 truncate text-sm text-slate-500">{i.supplierName || "Unknown supplier"}</p>
+                    <p className="mt-0.5 truncate text-sm text-slate-500">{i.supplierName || t("common.unknownSupplier")}</p>
                     <div className="mt-2 flex items-center gap-2"><StatusBadge status={i.status} /><MatchBadge outcome={evaluationOf(i).match.outcome} /></div>
                   </Link>
                 </li>
@@ -183,13 +185,13 @@ function InvoicesInner() {
       <Modal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
-        title="Export approved invoices"
-        footer={<><Button variant="secondary" onClick={() => setExportOpen(false)}>Cancel</Button><Button onClick={doExport}><Download className="size-4" /> Download CSV</Button></>}
+        title={L("Export approved invoices", "Freigegebene Rechnungen exportieren")}
+        footer={<><Button variant="secondary" onClick={() => setExportOpen(false)}>{t("common.cancel")}</Button><Button onClick={doExport}><Download className="size-4" /> {L("Download CSV", "CSV herunterladen")}</Button></>}
       >
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {approved.length} approved invoice(s) totalling <strong className="tabular text-slate-900 dark:text-white">{formatMoney(approved.reduce((s, i) => s + i.grossCents, 0))}</strong> will be written to a CSV file (semicolon-separated, German number format) and marked as <em>Exported</em>. This is recorded in the audit log.
+          {L(`${approved.length} approved invoice(s) totalling`, `${approved.length} freigegebene Rechnung(en) über`)} <strong className="tabular text-slate-900 dark:text-white">{formatMoney(approved.reduce((s, i) => s + i.grossCents, 0))}</strong> {L("will be written to a CSV file (semicolon-separated, German number format) and marked as Exported. This is recorded in the audit log.", "werden in eine CSV-Datei (Semikolon, deutsches Zahlenformat) geschrieben und als exportiert markiert. Der Vorgang wird protokolliert.")}
         </p>
-        <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/60">The export prepares data for an ERP import. OPUS does not post entries or trigger payments.</p>
+        <p className="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-500 dark:bg-slate-800/60">{L("The export prepares data for an ERP import. OPUS does not post entries or trigger payments.", "Der Export bereitet Daten für einen ERP-Import vor. OPUS bucht nicht und löst keine Zahlungen aus.")}</p>
       </Modal>
     </div>
   );

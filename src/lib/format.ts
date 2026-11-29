@@ -17,13 +17,15 @@ export function formatDateTime(iso: string): string {
   }).format(d);
 }
 
-export function relativeTime(iso: string, now = Date.now()): string {
+export function relativeTime(iso: string, now = Date.now(), lang: "en" | "de" = "en"): string {
   const diff = (now - new Date(iso).getTime()) / 1000;
-  if (diff < 60) return "just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)} min ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)} h ago`;
+  const de = lang === "de";
+  if (diff < 60) return de ? "gerade eben" : "just now";
+  if (diff < 3600) return de ? `vor ${Math.floor(diff / 60)} Min.` : `${Math.floor(diff / 60)} min ago`;
+  if (diff < 86400) return de ? `vor ${Math.floor(diff / 3600)} Std.` : `${Math.floor(diff / 3600)} h ago`;
   const days = Math.floor(diff / 86400);
-  return days === 1 ? "yesterday" : `${days} days ago`;
+  if (days === 1) return de ? "gestern" : "yesterday";
+  return de ? `vor ${days} Tagen` : `${days} days ago`;
 }
 
 export function isoDay(d: Date): string {

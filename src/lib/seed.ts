@@ -4,6 +4,7 @@ import { evaluate, ingestStatus } from "./evaluate";
 import { isoDay } from "./format";
 import type {
   Evidence,
+  GoodsReceipt,
   HeaderField,
   Invoice,
   InvoiceStatus,
@@ -28,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   qtyTolerancePct: 0,
   secondApprovalThresholdCents: 2_500_000,
   lowConfidenceThreshold: 0.85,
+  requireGoodsReceipt: true,
 };
 
 export const SUPPLIERS: Supplier[] = [
@@ -83,6 +85,26 @@ export function seedPurchaseOrders(now: Date): PurchaseOrder[] {
     po("PO-2026-1116", S.s5, 7, [["WI-31", "Gehörschutzstöpsel (200 Paar)", 10, 3450]], now),
     po("PO-2026-1117", S.s4, 6, [["BE-12", "Leitungsschutzschalter B16", 40, 845]], now),
   ];
+}
+
+/** Wareneingänge (goods receipts). PO-2026-1116 has none yet → its invoice waits on hold (three-way match). */
+export function seedGoodsReceipts(pos: PurchaseOrder[]): GoodsReceipt[] {
+  const partial: Record<string, number> = { "PO-2026-1112": 40 };
+  let n = 0;
+  return pos
+    .filter((p) => p.number !== "PO-2026-1116")
+    .map((p) => {
+      const d = new Date(p.orderDate + "T00:00:00");
+      d.setDate(d.getDate() + 3);
+      n += 1;
+      return {
+        number: `WE-2026-${String(n).padStart(4, "0")}`,
+        poNumber: p.number,
+        date: isoDay(d),
+        receivedBy: "Lager Werk 1",
+        lines: p.lines.map((l) => ({ sku: l.sku, quantity: partial[p.number] ?? l.quantity })),
+      };
+    });
 }
 
 const PDF_CONF: Record<HeaderField, number> = {
@@ -176,7 +198,7 @@ export interface SeedAuditDraft {
   detail: string;
 }
 
-export function seedInvoices(now: Date, pos: PurchaseOrder[]): { invoices: Invoice[]; audit: SeedAuditDraft[] } {
+export function seedInvoices(now: Date, pos: PurchaseOrder[], receipts: GoodsReceipt[] = seedGoodsReceipts(pos)): { invoices: Invoice[]; audit: SeedAuditDraft[] } {
   const invoices: Invoice[] = [];
   const audit: SeedAuditDraft[] = [];
   const hoursBefore = (h: number) => new Date(now.getTime() - h * 3600_000);
@@ -238,15 +260,15 @@ export function seedInvoices(now: Date, pos: PurchaseOrder[]): { invoices: Invoi
   const today = isoDay(now);
   invoices.forEach((inv, i) => {
     const spec = SPECS[i];
-    const evaluation = evaluate(inv, { invoices, suppliers: SUPPLIERS, settings: DEFAULT_SETTINGS, today, pos });
+    const evaluation = evaluate(inv, { invoices, suppliers: SUPPLIERS, settings: DEFAULT_SETTINGS, today, pos, receipts });
     const auto = ingestStatus(evaluation);
     const processedAt = new Date(new Date(inv.receivedAt).getTime() + 41_000).toISOString();
     audit.push({
       at: processedAt,
       actorId: "system",
-      action: auto === "exception" ? "invoice.exception" : "invoice.routed",
+      action: auto === "exception" ? "invoice.exception" : auto === "on_hold" ? "invoice.on_hold" : "invoice.routed",
       invoiceId: inv.id,
-      detail: auto === "exception" ? `Routed to exception queue: ${evaluation.reasons.join(", ")}.` : "All checks passed — routed to approval.",
+      detail: auto === "awaiting_approval" ? "All checks passed — routed to approval." : `${auto === "on_hold" ? "Held" : "Routed to exception queue"}: ${evaluation.reasons.join(", ")}.`,
     });
     inv.status = auto;
     if (spec.final) {

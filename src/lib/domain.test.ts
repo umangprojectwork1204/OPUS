@@ -3,16 +3,18 @@ import { lineNet, parseMoney, parseUserMoney, vatOf } from "./money";
 import { isValidVatId, validateInvoice } from "./validation";
 import { matchInvoice } from "./matching";
 import { can } from "./permissions";
-import { DEFAULT_SETTINGS, SUPPLIERS, USERS, seedInvoices, seedPurchaseOrders } from "./seed";
+import { DEFAULT_SETTINGS, SUPPLIERS, USERS, seedGoodsReceipts, seedInvoices, seedPurchaseOrders } from "./seed";
 import { evaluate } from "./evaluate";
 import { invoicesToCsv } from "./store";
 import type { Invoice } from "./types";
 
 const now = new Date("2026-11-29T12:00:00Z");
 const pos = seedPurchaseOrders(now);
-const { invoices } = seedInvoices(now, pos);
+const receipts = seedGoodsReceipts(pos);
+const { invoices } = seedInvoices(now, pos, receipts);
+const mctx = { receipts, priorInvoices: [] as Invoice[] };
 const byNumber = (n: string, nth = 0) => invoices.filter((i) => i.number === n)[nth];
-const ctx = { invoices, suppliers: SUPPLIERS, settings: DEFAULT_SETTINGS, pos, today: "2026-11-29" };
+const ctx = { invoices, suppliers: SUPPLIERS, settings: DEFAULT_SETTINGS, pos, receipts, today: "2026-11-29" };
 const rule = (inv: Invoice, id: string) => validateInvoice(inv, ctx).find((r) => r.id === id)!;
 
 describe("money", () => {
@@ -65,17 +67,37 @@ describe("validation rules", () => {
 });
 
 describe("PO matching", () => {
-  it("matches exactly", () => expect(matchInvoice(byNumber("KP-RE-2026-04411"), pos, DEFAULT_SETTINGS).outcome).toBe("matched"));
-  it("accepts price variance within tolerance", () => expect(matchInvoice(byNumber("WIB-2026-3307"), pos, DEFAULT_SETTINGS).outcome).toBe("within_tolerance"));
-  it("flags price variance above tolerance", () => expect(matchInvoice(byNumber("KP-RE-2026-04502"), pos, DEFAULT_SETTINGS).outcome).toBe("mismatch"));
-  it("flags over-delivery", () => expect(matchInvoice(byNumber("BE-24-12011"), pos, DEFAULT_SETTINGS).outcome).toBe("mismatch"));
-  it("treats partial delivery as tolerance", () => expect(matchInvoice(byNumber("WIB-2026-3420"), pos, DEFAULT_SETTINGS).outcome).toBe("within_tolerance"));
+  it("matches exactly", () => expect(matchInvoice(byNumber("KP-RE-2026-04411"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("matched"));
+  it("accepts price variance within tolerance", () => expect(matchInvoice(byNumber("WIB-2026-3307"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("within_tolerance"));
+  it("flags price variance above tolerance", () => expect(matchInvoice(byNumber("KP-RE-2026-04502"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("mismatch"));
+  it("flags over-delivery", () => expect(matchInvoice(byNumber("BE-24-12011"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("mismatch"));
+  it("treats partial delivery as tolerance", () => expect(matchInvoice(byNumber("WIB-2026-3420"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("within_tolerance"));
   it("reports unknown PO and missing PO", () => {
-    expect(matchInvoice(byNumber("HL-55298"), pos, DEFAULT_SETTINGS).outcome).toBe("po_not_found");
-    expect(matchInvoice(byNumber("RR-SUB-2026-11"), pos, DEFAULT_SETTINGS).outcome).toBe("no_po_reference");
+    expect(matchInvoice(byNumber("HL-55298"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("po_not_found");
+    expect(matchInvoice(byNumber("RR-SUB-2026-11"), pos, DEFAULT_SETTINGS, mctx).outcome).toBe("no_po_reference");
   });
   it("respects a looser tolerance setting", () => {
-    expect(matchInvoice(byNumber("KP-RE-2026-04502"), pos, { ...DEFAULT_SETTINGS, priceTolerancePct: 10 }).outcome).toBe("within_tolerance");
+    expect(matchInvoice(byNumber("KP-RE-2026-04502"), pos, { ...DEFAULT_SETTINGS, priceTolerancePct: 10 }, mctx).outcome).toBe("within_tolerance");
+  });
+});
+
+describe("three-way matching", () => {
+  it("holds an invoice until goods are received", () => {
+    const inv = byNumber("WIB-2026-3455");
+    expect(matchInvoice(inv, pos, DEFAULT_SETTINGS, mctx).outcome).toBe("awaiting_goods_receipt");
+    expect(inv.status).toBe("on_hold");
+    expect(matchInvoice(inv, pos, { ...DEFAULT_SETTINGS, requireGoodsReceipt: false }, mctx).outcome).toBe("matched");
+  });
+  it("flags invoiced quantity above received quantity", () => {
+    const inv = { ...byNumber("WIB-2026-3420"), lines: byNumber("WIB-2026-3420").lines.map((l) => ({ ...l, quantity: 45 })) };
+    const m = matchInvoice(inv, pos, DEFAULT_SETTINGS, mctx);
+    expect(m.outcome).toBe("mismatch");
+    expect(m.lines[0].note).toContain("Goods receipts only cover 40");
+  });
+  it("catches cumulative over-invoicing across invoices", () => {
+    const first = byNumber("KP-RE-2026-04411");
+    const m = matchInvoice({ ...first, id: "X", receivedAt: "2099-01-01" }, pos, DEFAULT_SETTINGS, { receipts, priorInvoices: [first] });
+    expect(m.outcome).toBe("mismatch");
   });
 });
 
@@ -97,6 +119,10 @@ describe("permissions", () => {
   it("enforces separation of duties", () => {
     const edited = { ...pending, corrections: [{ field: "number" as const, from: "a", to: "b", by: approver.id, at: "", reason: "x" }] };
     expect(can(approver, "approve", edited, opts).ok).toBe(false);
+  });
+  it("blocks submitting while goods receipt is missing", () => {
+    const inv = byNumber("WIB-2026-3455");
+    expect(can(clerk, "submit", inv, { ...opts, evaluation: evaluate(inv, ctx) }).ok).toBe(false);
   });
   it("blocks submitting while validation errors exist", () => {
     const inv = byNumber("WIB-2026-3391");

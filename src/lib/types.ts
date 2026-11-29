@@ -13,6 +13,7 @@ export interface User {
 
 export type InvoiceStatus =
   | "exception" // needs human attention before it can go to approval
+  | "on_hold" // waiting for goods receipt (three-way match)
   | "awaiting_approval"
   | "returned" // sent back to AP for correction
   | "approved"
@@ -122,6 +123,14 @@ export interface PurchaseOrder {
   lines: POLine[];
 }
 
+export interface GoodsReceipt {
+  number: string;
+  poNumber: string;
+  date: string; // YYYY-MM-DD
+  receivedBy: string;
+  lines: { sku: string; quantity: number }[];
+}
+
 export interface AuditEvent {
   seq: number;
   id: string;
@@ -141,4 +150,5 @@ export interface Settings {
   qtyTolerancePct: number;
   secondApprovalThresholdCents: number;
   lowConfidenceThreshold: number;
+  requireGoodsReceipt: boolean;
 }

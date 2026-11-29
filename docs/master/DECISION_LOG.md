@@ -15,6 +15,9 @@ Discovery answers were given by the project owner on 2026-11-29 (see `DISCOVERY.
 | ADR-0008 | 2026-11-29 | PDF extraction uses a local open-weight model (e.g. via Ollama); swappable provider interface | Accepted |
 | ADR-0009 | 2026-11-29 | UI language: German + English switch | Accepted |
 | ADR-0010 | 2026-11-29 | Backend: Python FastAPI + PostgreSQL, Docker; frontend stays Next.js | Accepted |
+| ADR-0011 | 2026-11-29 | Tenant isolation in two layers: app filters + PostgreSQL RLS with non-owner runtime role | Accepted |
+| ADR-0012 | 2026-11-29 | Backend domain logic is the source of truth; browser demo mirrors it for the free public demo | Accepted |
+| ADR-0013 | 2026-11-29 | Invoices awaiting goods receipt cannot be submitted manually; they are released by posting the receipt | Accepted |
 
 ---
 
@@ -51,3 +54,15 @@ Add an i18n layer with message files `de` and `en`; German number/date/currency 
 **Context:** Owner's strongest language is Python; AI/PDF ecosystem is Python; enterprise portfolio signal.
 **Decision:** FastAPI, SQLAlchemy 2 + Alembic, PostgreSQL (with row-level security as second tenant guard), object storage via MinIO locally, pytest. Docker Compose for local run. Frontend remains the Next.js app, calling the API.
 **Consequences:** Domain rules (money, validation, matching) are ported to Python as the single source of truth; the TypeScript copies become UI-side previews only. Free public hosting for a backend is limited — local Docker demo + recorded video is the primary showcase; free-tier hosting evaluated later.
+
+## ADR-0011 — Two-layer tenant isolation
+**Decision:** Every query filters by `tenant_id` in code, and PostgreSQL RLS policies (`FORCE ROW LEVEL SECURITY`) compare `tenant_id` with `app.tenant_id`, set per transaction. The API connects as `opus_app`, which owns no tables, so policies always apply.
+**Consequences:** A missing filter in code cannot leak data across tenants; tests verify unscoped queries return nothing. Seeding/migrations use the owner role.
+
+## ADR-0012 — Demo mirrors backend
+**Decision:** The public static demo keeps a TypeScript copy of validation/matching/permissions so it runs for free without a server. Python is authoritative; behaviour changes are made in Python first and mirrored.
+**Consequences:** Duplication risk, mitigated by matching test scenarios on both sides. Next step: an API mode for the frontend.
+
+## ADR-0013 — No manual bypass of missing goods receipt
+**Context:** Found during UI review: an on-hold invoice could be submitted with a justification, bypassing the three-way check.
+**Decision:** Submission is refused while the match outcome is `awaiting_goods_receipt` (409 in API, disabled in UI). Posting the goods receipt re-checks and routes the invoice automatically. Services without physical receipt should use a PO with service-entry confirmation (future) or a non-PO justification.

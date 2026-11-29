@@ -1,9 +1,9 @@
 // Deterministic, versioned validation rules. No AI is involved here.
-// These are engineering checks, not tax or legal advice.
+// These are engineering checks, not tax or legal advice. Mirrors backend/app/domain/validation.py.
 import { lineNet, vatOf, formatMoney } from "./money";
 import type { Invoice, Settings, Supplier } from "./types";
 
-export const RULESET_VERSION = "DE-AP-1.0.0";
+export const RULESET_VERSION = "DE-AP-1.1.0";
 
 export type Severity = "pass" | "warning" | "error" | "skipped";
 
@@ -19,9 +19,25 @@ export interface ValidationContext {
   suppliers: Supplier[];
   settings: Settings;
   today: string; // YYYY-MM-DD
+  lang?: "en" | "de";
 }
 
 const ALLOWED_DE_VAT_RATES = [0, 7, 19];
+
+export const RULE_NAMES: Record<string, [string, string]> = {
+  R01: ["Required fields present", "Pflichtangaben vorhanden"],
+  R02: ["Supplier VAT ID format", "Format der USt-IdNr."],
+  R03: ["Line items sum to net total", "Positionen ergeben Nettosumme"],
+  R04: ["Net + VAT = gross", "Netto + USt. = Brutto"],
+  R05: ["VAT amount consistent with rates", "USt.-Betrag passt zu Steuersätzen"],
+  R06: ["VAT rates recognised", "Steuersätze bekannt"],
+  R07: ["Due date after issue date", "Fälligkeit nach Rechnungsdatum"],
+  R08: ["Issue date not in the future", "Rechnungsdatum nicht in der Zukunft"],
+  R09: ["Duplicate check", "Dublettenprüfung"],
+  R10: ["Supplier in master data", "Lieferant im Stammdatensatz"],
+  R11: ["Extraction confidence", "Erkennungssicherheit"],
+  R12: ["Currency supported", "Währung unterstützt"],
+};
 
 export function isValidVatId(vatId: string): boolean {
   const v = vatId.replace(/\s/g, "").toUpperCase();
@@ -44,169 +60,86 @@ export function computedTotals(inv: Invoice) {
 }
 
 export function validateInvoice(inv: Invoice, ctx: ValidationContext): RuleResult[] {
+  const de = ctx.lang === "de";
+  const L = (en: string, d: string) => (de ? d : en);
   const r: RuleResult[] = [];
-  const cur = inv.currency;
+  const add = (id: string, severity: Severity, message: string) => r.push({ id, name: RULE_NAMES[id][de ? 1 : 0], severity, message });
+  const m = (c: number) => formatMoney(c, inv.currency);
 
-  // R01 Required fields
   const missing: string[] = [];
-  if (!inv.number) missing.push("invoice number");
-  if (!inv.supplierName) missing.push("supplier name");
-  if (!inv.supplierVatId) missing.push("supplier VAT ID");
-  if (!inv.issueDate) missing.push("issue date");
-  if (!inv.grossCents) missing.push("gross total");
-  r.push({
-    id: "R01",
-    name: "Required fields present",
-    severity: missing.length ? "error" : "pass",
-    message: missing.length ? `Missing: ${missing.join(", ")}.` : "All mandatory header fields are present.",
-  });
+  if (!inv.number) missing.push(L("invoice number", "Rechnungsnummer"));
+  if (!inv.supplierName) missing.push(L("supplier name", "Lieferantenname"));
+  if (!inv.supplierVatId) missing.push(L("supplier VAT ID", "USt-IdNr."));
+  if (!inv.issueDate) missing.push(L("issue date", "Rechnungsdatum"));
+  if (!inv.grossCents) missing.push(L("gross total", "Bruttobetrag"));
+  add("R01", missing.length ? "error" : "pass", missing.length ? L(`Missing: ${missing.join(", ")}.`, `Fehlt: ${missing.join(", ")}.`) : L("All mandatory header fields are present.", "Alle Pflichtangaben sind vorhanden."));
 
-  // R02 VAT ID format
-  if (!inv.supplierVatId) {
-    r.push({ id: "R02", name: "Supplier VAT ID format", severity: "skipped", message: "No VAT ID to check." });
-  } else {
+  if (!inv.supplierVatId) add("R02", "skipped", L("No VAT ID to check.", "Keine USt-IdNr. vorhanden."));
+  else {
     const ok = isValidVatId(inv.supplierVatId);
-    r.push({
-      id: "R02",
-      name: "Supplier VAT ID format",
-      severity: ok ? "pass" : "error",
-      message: ok
-        ? `${inv.supplierVatId} has a valid format (format check only, not a VIES lookup).`
-        : `${inv.supplierVatId} does not match the expected format (DE + 9 digits).`,
-    });
+    add("R02", ok ? "pass" : "error", ok
+      ? L(`${inv.supplierVatId} has a valid format (format check only, not a VIES lookup).`, `${inv.supplierVatId} hat ein gültiges Format (nur Formatprüfung, keine VIES-Abfrage).`)
+      : L(`${inv.supplierVatId} does not match the expected format (DE + 9 digits).`, `${inv.supplierVatId} entspricht nicht dem erwarteten Format (DE + 9 Ziffern).`));
   }
 
-  // R03 Line items sum to stated net
   const calc = computedTotals(inv);
-  if (inv.lines.length === 0) {
-    r.push({ id: "R03", name: "Line items sum to net total", severity: "warning", message: "No line items captured." });
-  } else {
+  if (inv.lines.length === 0) add("R03", "warning", L("No line items captured.", "Keine Positionen erfasst."));
+  else {
     const diff = calc.net - inv.netCents;
-    r.push({
-      id: "R03",
-      name: "Line items sum to net total",
-      severity: diff === 0 ? "pass" : "error",
-      message:
-        diff === 0
-          ? `Line items add up to ${formatMoney(calc.net, cur)}.`
-          : `Line items add up to ${formatMoney(calc.net, cur)}, but the invoice states ${formatMoney(inv.netCents, cur)} (difference ${formatMoney(diff, cur)}).`,
-    });
+    add("R03", diff === 0 ? "pass" : "error", diff === 0
+      ? L(`Line items add up to ${m(calc.net)}.`, `Die Positionen ergeben ${m(calc.net)}.`)
+      : L(`Line items add up to ${m(calc.net)}, but the invoice states ${m(inv.netCents)} (difference ${m(diff)}).`, `Die Positionen ergeben ${m(calc.net)}, die Rechnung nennt ${m(inv.netCents)} (Differenz ${m(diff)}).`));
   }
 
-  // R04 Net + VAT = gross
   const sumDiff = inv.netCents + inv.vatCents - inv.grossCents;
-  r.push({
-    id: "R04",
-    name: "Net + VAT = gross",
-    severity: sumDiff === 0 ? "pass" : "error",
-    message:
-      sumDiff === 0
-        ? `${formatMoney(inv.netCents, cur)} + ${formatMoney(inv.vatCents, cur)} = ${formatMoney(inv.grossCents, cur)}.`
-        : `${formatMoney(inv.netCents, cur)} + ${formatMoney(inv.vatCents, cur)} ≠ stated gross ${formatMoney(inv.grossCents, cur)}.`,
-  });
+  add("R04", sumDiff === 0 ? "pass" : "error", sumDiff === 0
+    ? `${m(inv.netCents)} + ${m(inv.vatCents)} = ${m(inv.grossCents)}.`
+    : L(`${m(inv.netCents)} + ${m(inv.vatCents)} ≠ stated gross ${m(inv.grossCents)}.`, `${m(inv.netCents)} + ${m(inv.vatCents)} ≠ angegebener Bruttobetrag ${m(inv.grossCents)}.`));
 
-  // R05 VAT amount consistent with rates (±1 cent per rate for rounding)
-  if (inv.lines.length === 0) {
-    r.push({ id: "R05", name: "VAT amount consistent with rates", severity: "skipped", message: "Needs line items." });
-  } else {
-    const diff = Math.abs(calc.vat - inv.vatCents);
-    r.push({
-      id: "R05",
-      name: "VAT amount consistent with rates",
-      severity: diff <= calc.byRate.size ? "pass" : "error",
-      message:
-        diff <= calc.byRate.size
-          ? `Calculated VAT ${formatMoney(calc.vat, cur)} matches the stated amount.`
-          : `Calculated VAT is ${formatMoney(calc.vat, cur)}, stated VAT is ${formatMoney(inv.vatCents, cur)}.`,
-    });
+  if (inv.lines.length === 0) add("R05", "skipped", L("Needs line items.", "Benötigt Positionen."));
+  else {
+    const ok = Math.abs(calc.vat - inv.vatCents) <= calc.byRate.size;
+    add("R05", ok ? "pass" : "error", ok
+      ? L(`Calculated VAT ${m(calc.vat)} matches the stated amount.`, `Berechnete USt. ${m(calc.vat)} stimmt mit dem angegebenen Betrag überein.`)
+      : L(`Calculated VAT is ${m(calc.vat)}, stated VAT is ${m(inv.vatCents)}.`, `Berechnete USt. ${m(calc.vat)}, angegeben ${m(inv.vatCents)}.`));
   }
 
-  // R06 VAT rates are standard German rates
   const odd = [...new Set(inv.lines.map((l) => l.vatRate))].filter((x) => !ALLOWED_DE_VAT_RATES.includes(x));
-  r.push({
-    id: "R06",
-    name: "VAT rates recognised",
-    severity: inv.lines.length === 0 ? "skipped" : odd.length ? "warning" : "pass",
-    message: odd.length
-      ? `Unusual VAT rate(s): ${odd.join("%, ")}% — please check (may be legitimate, e.g. foreign supplier).`
-      : "All rates are 0%, 7% or 19%.",
-  });
+  add("R06", inv.lines.length === 0 ? "skipped" : odd.length ? "warning" : "pass", odd.length
+    ? L(`Unusual VAT rate(s): ${odd.join("%, ")}% — please check.`, `Ungewöhnliche(r) Steuersatz/-sätze: ${odd.join(" %, ")} % — bitte prüfen.`)
+    : L("All rates are 0%, 7% or 19%.", "Alle Sätze sind 0 %, 7 % oder 19 %."));
 
-  // R07 Due date not before issue date
   if (inv.issueDate && inv.dueDate) {
     const ok = inv.dueDate >= inv.issueDate;
-    r.push({
-      id: "R07",
-      name: "Due date after issue date",
-      severity: ok ? "pass" : "error",
-      message: ok ? "Payment terms are plausible." : "The due date is before the issue date.",
-    });
-  } else {
-    r.push({ id: "R07", name: "Due date after issue date", severity: "skipped", message: "Due date not stated." });
-  }
+    add("R07", ok ? "pass" : "error", ok ? L("Payment terms are plausible.", "Zahlungsziel ist plausibel.") : L("The due date is before the issue date.", "Die Fälligkeit liegt vor dem Rechnungsdatum."));
+  } else add("R07", "skipped", L("Due date not stated.", "Keine Fälligkeit angegeben."));
 
-  // R08 Issue date not in the future
   if (inv.issueDate) {
     const ok = inv.issueDate <= ctx.today;
-    r.push({
-      id: "R08",
-      name: "Issue date not in the future",
-      severity: ok ? "pass" : "error",
-      message: ok ? "Issue date is plausible." : "Issue date lies in the future.",
-    });
+    add("R08", ok ? "pass" : "error", ok ? L("Issue date is plausible.", "Rechnungsdatum ist plausibel.") : L("Issue date lies in the future.", "Rechnungsdatum liegt in der Zukunft."));
   }
 
-  // R09 Duplicate detection — only earlier invoices count, so the original is never flagged.
-  const others = ctx.invoices.filter(
-    (o) =>
-      o.id !== inv.id && o.tenantId === inv.tenantId && o.status !== "rejected" && o.receivedAt < inv.receivedAt,
-  );
-  const exact = others.find(
-    (o) =>
-      o.number.trim().toUpperCase() === inv.number.trim().toUpperCase() &&
-      o.supplierVatId.replace(/\s/g, "") === inv.supplierVatId.replace(/\s/g, ""),
-  );
-  const similar =
-    !exact &&
-    others.find(
-      (o) =>
-        o.supplierVatId === inv.supplierVatId && o.grossCents === inv.grossCents && o.issueDate === inv.issueDate,
-    );
-  r.push({
-    id: "R09",
-    name: "Duplicate check",
-    severity: exact ? "error" : similar ? "warning" : "pass",
-    message: exact
-      ? `Same supplier and invoice number as ${exact.id} — possible duplicate.`
-      : similar
-        ? `Same supplier, amount and date as ${similar.id} — please confirm it is not a duplicate.`
-        : "No duplicate found.",
-  });
+  // Only earlier invoices count, so the original is never flagged.
+  const others = ctx.invoices.filter((o) => o.id !== inv.id && o.tenantId === inv.tenantId && o.status !== "rejected" && o.receivedAt < inv.receivedAt);
+  const exact = others.find((o) => o.number.trim().toUpperCase() === inv.number.trim().toUpperCase() && o.supplierVatId.replace(/\s/g, "") === inv.supplierVatId.replace(/\s/g, ""));
+  const similar = !exact && others.find((o) => o.supplierVatId === inv.supplierVatId && o.grossCents === inv.grossCents && o.issueDate === inv.issueDate);
+  add("R09", exact ? "error" : similar ? "warning" : "pass", exact
+    ? L(`Same supplier and invoice number as ${exact.id} — possible duplicate.`, `Gleicher Lieferant und gleiche Rechnungsnummer wie ${exact.id} — mögliche Dublette.`)
+    : similar
+      ? L(`Same supplier, amount and date as ${similar.id} — please confirm it is not a duplicate.`, `Gleicher Lieferant, Betrag und Datum wie ${similar.id} — bitte Dublette ausschließen.`)
+      : L("No duplicate found.", "Keine Dublette gefunden."));
 
-  // R10 Supplier known in master data
   const known = ctx.suppliers.some((s) => s.vatId === inv.supplierVatId);
-  r.push({
-    id: "R10",
-    name: "Supplier in master data",
-    severity: known ? "pass" : "warning",
-    message: known ? "Supplier is registered in master data." : "Supplier VAT ID not found in master data.",
-  });
+  add("R10", known ? "pass" : "warning", known ? L("Supplier is registered in master data.", "Lieferant ist im Stammdatensatz angelegt.") : L("Supplier VAT ID not found in master data.", "USt-IdNr. nicht im Lieferantenstamm gefunden."));
 
-  // R11 Low-confidence extracted fields
-  const low = Object.entries(inv.evidence)
-    .filter(([, e]) => e && e.confidence < ctx.settings.lowConfidenceThreshold)
-    .map(([k]) => k);
   const corrected = new Set(inv.corrections.map((c) => c.field as string));
-  const unresolved = low.filter((k) => !corrected.has(k));
-  r.push({
-    id: "R11",
-    name: "Extraction confidence",
-    severity: unresolved.length ? "warning" : "pass",
-    message: unresolved.length
-      ? `${unresolved.length} field(s) below ${Math.round(ctx.settings.lowConfidenceThreshold * 100)}% confidence need review.`
-      : "All fields are confident or have been reviewed.",
-  });
+  const unresolved = Object.entries(inv.evidence).filter(([k, e]) => e && e.confidence < ctx.settings.lowConfidenceThreshold && !corrected.has(k)).map(([k]) => k);
+  const pct = Math.round(ctx.settings.lowConfidenceThreshold * 100);
+  add("R11", unresolved.length ? "warning" : "pass", unresolved.length
+    ? L(`${unresolved.length} field(s) below ${pct}% confidence need review.`, `${unresolved.length} Feld(er) unter ${pct} % Erkennungssicherheit müssen geprüft werden.`)
+    : L("All fields are confident or have been reviewed.", "Alle Felder sind sicher erkannt oder geprüft."));
 
+  add("R12", inv.currency === "EUR" ? "pass" : "warning", inv.currency === "EUR" ? L("EUR invoice.", "Rechnung in EUR.") : L(`Currency ${inv.currency} is outside the MVP scope (EUR).`, `Währung ${inv.currency} liegt außerhalb des MVP-Umfangs (EUR).`));
   return r;
 }
 

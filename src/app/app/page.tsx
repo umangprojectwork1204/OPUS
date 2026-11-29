@@ -6,10 +6,12 @@ import { Card, CardHeader, LinkButton, PageHeader, STATUS_META, StatusBadge } fr
 import { useStore, userName } from "@/lib/store";
 import { formatMoney } from "@/lib/money";
 import { isoDay, relativeTime } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 import type { InvoiceStatus } from "@/lib/types";
 
 export default function Dashboard() {
   const { state, user, evaluationOf } = useStore();
+  const { t, L, locale } = useT();
   const inv = state.invoices;
 
   const kpi = useMemo(() => {
@@ -21,7 +23,7 @@ export default function Dashboard() {
       : 0;
     const approvedValue = inv.filter((i) => i.status === "approved" || i.status === "exported").reduce((s, i) => s + i.grossCents, 0);
     return {
-      review: inv.filter((i) => i.status === "exception" || i.status === "returned").length,
+      review: inv.filter((i) => ["exception", "returned", "on_hold"].includes(i.status)).length,
       approval: inv.filter((i) => i.status === "awaiting_approval").length,
       touchless,
       avgHours,
@@ -39,17 +41,17 @@ export default function Dashboard() {
       const todays = inv.filter((i) => isoDay(new Date(i.receivedAt)) === key);
       out.push({
         day: key,
-        label: new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" }).format(date),
+        label: new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "en-GB", { day: "2-digit", month: "short" }).format(date),
         clean: todays.filter((i) => kpi.routedIds.has(i.id)).length,
         exception: todays.filter((i) => !kpi.routedIds.has(i.id)).length,
       });
     }
     return out;
-  }, [inv, kpi.routedIds]);
+  }, [inv, kpi.routedIds, locale]);
 
   const reasons = useMemo(() => {
     const m = new Map<string, number>();
-    inv.filter((i) => i.status === "exception" || i.status === "returned").forEach((i) =>
+    inv.filter((i) => ["exception", "returned", "on_hold"].includes(i.status)).forEach((i) =>
       evaluationOf(i).reasons.forEach((r) => m.set(r, (m.get(r) ?? 0) + 1)),
     );
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
@@ -60,17 +62,17 @@ export default function Dashboard() {
 
   const focus =
     user.role === "clerk"
-      ? { n: kpi.review, text: "invoices need your review", href: "/app/invoices/?status=open", cta: "Open review queue" }
+      ? { n: kpi.review, text: L("invoices need your review", "Rechnungen warten auf Ihre Prüfung"), href: "/app/invoices/?status=open", cta: L("Open review queue", "Prüfliste öffnen") }
       : user.role === "approver" || user.role === "manager"
-        ? { n: kpi.approval, text: "invoices are waiting for approval", href: "/app/approvals/", cta: "Go to approvals" }
-        : { n: state.audit.length, text: "audit events recorded", href: "/app/audit/", cta: "Open audit log" };
+        ? { n: kpi.approval, text: L("invoices are waiting for approval", "Rechnungen warten auf Freigabe"), href: "/app/approvals/", cta: L("Go to approvals", "Zu den Freigaben") }
+        : { n: state.audit.length, text: L("audit events recorded", "Ereignisse protokolliert"), href: "/app/audit/", cta: L("Open audit log", "Prüfprotokoll öffnen") };
 
   return (
     <div className="animate-in">
       <PageHeader
-        title={`Good ${greeting()}, ${user.name.split(" ")[0]}`}
-        description="Overview of incoming invoices for Musterwerk GmbH over the last 14 days."
-        actions={<LinkButton href="/app/upload/"><Upload className="size-4" /> Upload invoices</LinkButton>}
+        title={`${greeting(L)}, ${user.name.split(" ")[0]}`}
+        description={L("Overview of incoming invoices for Musterwerk GmbH over the last 14 days.", "Überblick über die Eingangsrechnungen der Musterwerk GmbH der letzten 14 Tage.")}
+        actions={<LinkButton href="/app/upload/"><Upload className="size-4" /> {t("action.upload")}</LinkButton>}
       />
 
       <Card className="mb-6 overflow-hidden">
@@ -83,21 +85,21 @@ export default function Dashboard() {
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi icon={AlertTriangle} label="Needs review" value={String(kpi.review)} hint="Exceptions and returned invoices" href="/app/invoices/?status=open" />
-        <Kpi icon={Clock} label="Awaiting approval" value={String(kpi.approval)} hint="Ready for a decision" href="/app/approvals/" />
-        <Kpi icon={Zap} label="Straight-through rate" value={`${kpi.touchless}%`} hint="Passed all checks automatically" />
-        <Kpi icon={Gauge} label="Avg. time to decision" value={`${kpi.avgHours.toFixed(1)} h`} hint={`${formatMoney(kpi.approvedValue)} approved`} />
+        <Kpi icon={AlertTriangle} label={t("status.exception")} value={String(kpi.review)} hint={L("Exceptions, on hold and returned", "Abweichungen, Wartestellung, zurückgegeben")} href="/app/invoices/?status=open" />
+        <Kpi icon={Clock} label={t("status.awaiting_approval")} value={String(kpi.approval)} hint={L("Ready for a decision", "Bereit zur Entscheidung")} href="/app/approvals/" />
+        <Kpi icon={Zap} label={L("Straight-through rate", "Dunkelverarbeitungsquote")} value={`${kpi.touchless} %`} hint={L("Passed all checks automatically", "Alle Prüfungen automatisch bestanden")} />
+        <Kpi icon={Gauge} label={L("Avg. time to decision", "Ø Zeit bis Entscheidung")} value={`${kpi.avgHours.toFixed(1).replace(".", locale === "de" ? "," : ".")} h`} hint={L(`${formatMoney(kpi.approvedValue)} approved`, `${formatMoney(kpi.approvedValue)} freigegeben`)} />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Invoices received" subtitle="Per day, by processing outcome" />
-          <VolumeChart days={days} />
+          <CardHeader title={L("Invoices received", "Eingegangene Rechnungen")} subtitle={L("Per day, by processing outcome", "Pro Tag, nach Verarbeitungsergebnis")} />
+          <VolumeChart days={days} labels={[L("Straight-through", "Dunkelverarbeitet"), L("Routed to review", "Zur Prüfung")]} />
         </Card>
         <Card>
-          <CardHeader title="Top exception reasons" subtitle="Open invoices only" />
+          <CardHeader title={L("Top exception reasons", "Häufigste Prüfgründe")} subtitle={L("Open invoices only", "Nur offene Rechnungen")} />
           <div className="space-y-3 p-5">
-            {reasons.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No open exceptions 🎉</p>}
+            {reasons.length === 0 && <p className="py-6 text-center text-sm text-slate-500">{L("No open exceptions", "Keine offenen Abweichungen")} 🎉</p>}
             {reasons.map(([r, n]) => (
               <div key={r}>
                 <div className="flex justify-between text-sm"><span>{r}</span><span className="tabular font-medium">{n}</span></div>
@@ -110,9 +112,9 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card>
-          <CardHeader title="Pipeline" subtitle="Current status of all invoices" />
+          <CardHeader title={L("Pipeline", "Bearbeitungsstand")} subtitle={L("Current status of all invoices", "Aktueller Status aller Rechnungen")} />
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {byStatus.map(({ s, n }) => (
               <li key={s}>
@@ -125,7 +127,7 @@ export default function Dashboard() {
           </ul>
         </Card>
         <Card className="xl:col-span-2">
-          <CardHeader title="Recent activity" action={<Link href="/app/audit/" className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">View audit log</Link>} />
+          <CardHeader title={L("Recent activity", "Letzte Aktivitäten")} action={<Link href="/app/audit/" className="text-xs font-medium text-brand-600 hover:underline dark:text-brand-400">{t("nav.audit")}</Link>} />
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {recent.map((e) => (
               <li key={e.id} className="flex items-start gap-3 px-5 py-3">
@@ -135,12 +137,12 @@ export default function Dashboard() {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">
                     <span className="font-medium">{userName(e.actorId)}</span>{" "}
-                    <span className="text-slate-500">{e.action.replace(".", " ")}</span>{" "}
+                    <span className="text-slate-500">{e.action}</span>{" "}
                     {e.invoiceId && <Link className="font-medium text-brand-600 hover:underline dark:text-brand-400" href={`/app/invoice/?id=${e.invoiceId}`}>{e.invoiceId}</Link>}
                   </p>
                   <p className="truncate text-xs text-slate-500">{e.detail}</p>
                 </div>
-                <span className="shrink-0 text-xs text-slate-400">{relativeTime(e.at)}</span>
+                <span className="shrink-0 text-xs text-slate-400">{relativeTime(e.at, Date.now(), locale)}</span>
               </li>
             ))}
           </ul>
@@ -150,9 +152,9 @@ export default function Dashboard() {
   );
 }
 
-function greeting() {
+function greeting(L: (en: string, de: string) => string) {
   const h = new Date().getHours();
-  return h < 12 ? "morning" : h < 18 ? "afternoon" : "evening";
+  return h < 12 ? L("Good morning", "Guten Morgen") : h < 18 ? L("Good afternoon", "Guten Tag") : L("Good evening", "Guten Abend");
 }
 
 function Kpi({ icon: Icon, label, value, hint, href }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; hint: string; href?: string }) {
@@ -169,7 +171,7 @@ function Kpi({ icon: Icon, label, value, hint, href }: { icon: React.ComponentTy
   return href ? <Link href={href} className="block rounded-2xl">{body}</Link> : body;
 }
 
-function VolumeChart({ days }: { days: { day: string; label: string; clean: number; exception: number }[] }) {
+function VolumeChart({ days, labels }: { days: { day: string; label: string; clean: number; exception: number }[]; labels: [string, string] }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(4, ...days.map((d) => d.clean + d.exception));
   const H = 180;
@@ -177,8 +179,8 @@ function VolumeChart({ days }: { days: { day: string; label: string; clean: numb
   return (
     <div className="p-5">
       <div className="mb-4 flex gap-4 text-xs text-slate-600 dark:text-slate-400">
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-500" /> Straight-through</span>
-        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-400" /> Routed to review</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-brand-500" /> {labels[0]}</span>
+        <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm bg-amber-400" /> {labels[1]}</span>
       </div>
       <div className="relative flex gap-2">
         <div className="tabular flex flex-col justify-between pb-6 text-right text-[11px] text-slate-400" style={{ height: H + 24 }}>
@@ -197,8 +199,8 @@ function VolumeChart({ days }: { days: { day: string; label: string; clean: numb
                   {hover === i && (
                     <div className="absolute bottom-full left-1/2 z-10 mb-2 w-40 -translate-x-1/2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-800">
                       <p className="font-medium">{d.label}</p>
-                      <p className="mt-1 flex justify-between"><span className="text-slate-500">Straight-through</span><span className="tabular">{d.clean}</span></p>
-                      <p className="flex justify-between"><span className="text-slate-500">Routed to review</span><span className="tabular">{d.exception}</span></p>
+                      <p className="mt-1 flex justify-between"><span className="text-slate-500">{labels[0]}</span><span className="tabular">{d.clean}</span></p>
+                      <p className="flex justify-between"><span className="text-slate-500">{labels[1]}</span><span className="tabular">{d.exception}</span></p>
                     </div>
                   )}
                   <div className={`flex flex-col justify-end gap-[2px] transition-opacity ${hover !== null && hover !== i ? "opacity-50" : ""}`}>
@@ -217,8 +219,8 @@ function VolumeChart({ days }: { days: { day: string; label: string; clean: numb
         </div>
       </div>
       <table className="sr-only">
-        <caption>Invoices received per day</caption>
-        <thead><tr><th>Day</th><th>Straight-through</th><th>Routed to review</th></tr></thead>
+        <caption>{labels.join(" / ")}</caption>
+        <thead><tr><th>Day</th><th>{labels[0]}</th><th>{labels[1]}</th></tr></thead>
         <tbody>{days.map((d) => <tr key={d.day}><td>{d.label}</td><td>{d.clean}</td><td>{d.exception}</td></tr>)}</tbody>
       </table>
     </div>

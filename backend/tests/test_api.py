@@ -130,6 +130,8 @@ def test_seeded_scenarios(client, tokens):
 
 
 def test_goods_receipt_releases_held_invoice(client, tokens):
+    blocked = client.post(f"{API}/invoices/INV-1010/submit", headers=auth(tokens["clerk"]), json={"justification": "urgent"})
+    assert blocked.status_code == 409 and blocked.json()["error"]["code"] == "awaiting_goods_receipt"
     po = client.get(f"{API}/purchase-orders/PO-2026-1111", headers=auth(tokens["clerk"])).json()
     lines = [{"po_line_id": l["id"], "quantity": l["quantity"]} for l in po["lines"]]
     r = client.post(f"{API}/goods-receipts", headers=auth(tokens["clerk"]),

@@ -12,20 +12,23 @@ import {
   SUPPLIERS,
   TENANT,
   USERS,
+  seedGoodsReceipts,
   seedInvoices,
   seedPurchaseOrders,
   type SeedAuditDraft,
 } from "./seed";
-import type { AuditEvent, HeaderField, Invoice, PurchaseOrder, Settings, Supplier, User } from "./types";
+import type { AuditEvent, GoodsReceipt, HeaderField, Invoice, PurchaseOrder, Settings, Supplier, User } from "./types";
 import { parseStructuredInvoice, ParseError } from "./xinvoice";
+import { useT } from "./i18n";
 
-const STORAGE_KEY = "opus-demo-state-v1";
+const STORAGE_KEY = "opus-demo-state-v2";
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 interface State {
-  version: 1;
+  version: 2;
   invoices: Invoice[];
   pos: PurchaseOrder[];
+  receipts: GoodsReceipt[];
   suppliers: Supplier[];
   audit: AuditEvent[];
   settings: Settings;
@@ -75,7 +78,8 @@ export function verifyAuditChain(audit: AuditEvent[]): { ok: boolean; brokenAtSe
 function createInitialState(): State {
   const now = new Date();
   const pos = seedPurchaseOrders(now);
-  const { invoices, audit: drafts } = seedInvoices(now, pos);
+  const receipts = seedGoodsReceipts(pos);
+  const { invoices, audit: drafts } = seedInvoices(now, pos, receipts);
   let audit: AuditEvent[] = [];
   audit = appendAudit(audit, {
     at: new Date(now.getTime() - 15 * 86400_000).toISOString(),
@@ -84,7 +88,7 @@ function createInitialState(): State {
     detail: `Demo tenant ${TENANT.name} initialised with synthetic data (ruleset DE-AP-1.0.0).`,
   });
   for (const d of drafts) audit = appendAudit(audit, d);
-  return { version: 1, invoices, pos, suppliers: SUPPLIERS, audit, settings: DEFAULT_SETTINGS, userId: "u-clerk" };
+  return { version: 2, invoices, pos, receipts, suppliers: SUPPLIERS, audit, settings: DEFAULT_SETTINGS, userId: "u-clerk" };
 }
 
 // ---------- CSV export (semicolon + decimal comma for German spreadsheet tools)
@@ -135,6 +139,7 @@ interface StoreValue {
   addComment: (id: string, text: string) => Decision;
   exportApproved: (ids: string[]) => { ok: boolean; csv?: string; reason?: string };
   updateSettings: (s: Partial<Settings>) => Decision;
+  postGoodsReceipt: (poNumber: string, lines: { sku: string; quantity: number }[]) => { ok: boolean; reason?: string; number?: string; released?: string[] };
   resetDemo: () => void;
 }
 
@@ -143,6 +148,9 @@ const StoreContext = createContext<StoreValue | null>(null);
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<State>(() => createInitialState());
   const [hydrated, setHydrated] = useState(false);
+  const { locale } = useT();
+  const langRef = useRef(locale);
+  langRef.current = locale;
   const ref = useRef(state);
   ref.current = state;
 
@@ -151,7 +159,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as State;
-        if (parsed.version === 1 && Array.isArray(parsed.invoices)) {
+        if (parsed.version === 2 && Array.isArray(parsed.invoices)) {
           ref.current = parsed;
           setState(parsed);
         }
@@ -185,16 +193,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         suppliers: ref.current.suppliers,
         settings: ref.current.settings,
         pos: ref.current.pos,
+        receipts: ref.current.receipts,
         today: isoDay(new Date()),
+        lang: locale,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [state],
+    [state, locale],
   );
 
   const check = useCallback<StoreValue["check"]>(
     (action, inv) => {
       const u = USERS.find((x) => x.id === ref.current.userId) ?? USERS[0];
-      return can(u, action, inv, { settings: ref.current.settings, evaluation: inv ? evaluationOf(inv) : undefined });
+      return can(u, action, inv, { settings: ref.current.settings, evaluation: inv ? evaluationOf(inv) : undefined, lang: langRef.current });
     },
     [evaluationOf],
   );
@@ -272,7 +282,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           continue;
         }
         const cur = ref.current;
-        const ev = evaluate(inv, { invoices: [...cur.invoices, inv], suppliers: cur.suppliers, settings: cur.settings, pos: cur.pos, today: isoDay(new Date()) });
+        const ev = evaluate(inv, { invoices: [...cur.invoices, inv], suppliers: cur.suppliers, settings: cur.settings, pos: cur.pos, receipts: cur.receipts, today: isoDay(new Date()) });
         inv.status = ingestStatus(ev);
         let audit = appendAudit(cur.audit, { at: now, actorId: u.id, action: "invoice.uploaded", invoiceId: id, detail: `${safeName} uploaded (${inv.format === "pdf" ? "PDF" : "structured XML"}).` });
         audit = appendAudit(audit, {
@@ -280,11 +290,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           detail: inv.format === "pdf" ? "PDF stored. Automatic extraction is not enabled in the free demo — manual data entry required." : `Structured XML parsed (${inv.lines.length} lines); validation ${"DE-AP-1.0.0"} and PO matching completed.`,
         });
         audit = appendAudit(audit, {
-          at: now, actorId: "system", action: inv.status === "exception" ? "invoice.exception" : "invoice.routed", invoiceId: id,
-          detail: inv.status === "exception" ? `Routed to exception queue: ${ev.reasons.join(", ") || "review required"}.` : "All checks passed — routed to approval.",
+          at: now, actorId: "system", action: inv.status === "awaiting_approval" ? "invoice.routed" : `invoice.${inv.status}`, invoiceId: id,
+          detail: inv.status === "awaiting_approval" ? "All checks passed — routed to approval." : `${inv.status === "on_hold" ? "Held" : "Routed to exception queue"}: ${ev.reasons.join(", ") || "review required"}.`,
         });
         commit({ ...cur, invoices: [...cur.invoices, inv], audit });
-        results.push({ fileName: file.name, ok: true, invoiceId: id, message: inv.status === "exception" ? "Processed — needs review" : "Processed — sent to approval" });
+        results.push({ fileName: file.name, ok: true, invoiceId: id, message: inv.status === "awaiting_approval" ? "Processed — sent to approval" : inv.status === "on_hold" ? "Processed — on hold until goods arrive" : "Processed — needs review" });
       }
       return results;
     },
@@ -423,6 +433,39 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [commit],
   );
 
+  const postGoodsReceipt = useCallback<StoreValue["postGoodsReceipt"]>(
+    (poNumber, lines) => {
+      const s = ref.current;
+      const u = USERS.find((x) => x.id === s.userId) ?? USERS[0];
+      if (!check("upload").ok) return { ok: false, reason: "Only AP clerks can post goods receipts in this demo." };
+      const po = s.pos.find((p) => p.number === poNumber);
+      if (!po) return { ok: false, reason: "Purchase order not found." };
+      const clean = lines.filter((l) => l.quantity > 0);
+      if (!clean.length) return { ok: false, reason: "Enter at least one received quantity." };
+      for (const l of clean) {
+        const pl = po.lines.find((x) => x.sku === l.sku);
+        const already = s.receipts.filter((r) => r.poNumber === poNumber).flatMap((r) => r.lines).filter((x) => x.sku === l.sku).reduce((a, x) => a + x.quantity, 0);
+        if (!pl || already + l.quantity > pl.quantity * 1.1) return { ok: false, reason: `Receipt for ${l.sku} would exceed the ordered quantity by more than 10%.` };
+      }
+      const now = new Date();
+      const gr: GoodsReceipt = { number: `WE-2026-${String(s.receipts.length + 1).padStart(4, "0")}`, poNumber, date: isoDay(now), receivedBy: u.name, lines: clean };
+      const receipts = [...s.receipts, gr];
+      let audit = appendAudit(s.audit, { at: now.toISOString(), actorId: u.id, action: "goods_receipt.posted", detail: `${gr.number} for ${poNumber}: ${clean.length} line(s).` });
+      const released: string[] = [];
+      const invoices = s.invoices.map((inv) => {
+        if (inv.status !== "on_hold" || inv.poNumber !== poNumber) return inv;
+        const ev = evaluate(inv, { invoices: s.invoices, suppliers: s.suppliers, settings: s.settings, pos: s.pos, receipts, today: isoDay(now) });
+        const status = ingestStatus(ev);
+        released.push(inv.id);
+        audit = appendAudit(audit, { at: now.toISOString(), actorId: "system", action: status === "awaiting_approval" ? "invoice.routed" : `invoice.${status}`, invoiceId: inv.id, detail: `Re-checked after ${gr.number}: ${status === "awaiting_approval" ? "all checks passed — routed to approval" : ev.reasons.join(", ")}.` });
+        return { ...inv, status };
+      });
+      commit({ ...s, receipts, invoices, audit });
+      return { ok: true, number: gr.number, released };
+    },
+    [check, commit],
+  );
+
   const resetDemo = useCallback(() => {
     const keepUser = ref.current.userId;
     commit({ ...createInitialState(), userId: keepUser });
@@ -431,9 +474,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<StoreValue>(
     () => ({
       hydrated, state, user, users: USERS, evaluationOf, setUser, check, upload, correct, submit, approve, reject,
-      returnToAp, addComment, exportApproved, updateSettings, resetDemo,
+      returnToAp, addComment, exportApproved, updateSettings, postGoodsReceipt, resetDemo,
     }),
-    [hydrated, state, user, evaluationOf, setUser, check, upload, correct, submit, approve, reject, returnToAp, addComment, exportApproved, updateSettings, resetDemo],
+    [hydrated, state, user, evaluationOf, setUser, check, upload, correct, submit, approve, reject, returnToAp, addComment, exportApproved, updateSettings, postGoodsReceipt, resetDemo],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

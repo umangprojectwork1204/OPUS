@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { InvoiceStatus } from "@/lib/types";
+import { useT } from "@/lib/i18n";
 
 export function cn(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
@@ -66,6 +67,7 @@ export function LinkButton({ href, variant = "primary", className, children }: {
 
 export const STATUS_META: Record<InvoiceStatus, { label: string; cls: string; dot: string }> = {
   exception: { label: "Needs review", cls: "bg-amber-50 text-amber-800 ring-amber-600/20 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20", dot: "bg-amber-500" },
+  on_hold: { label: "On hold", cls: "bg-violet-50 text-violet-700 ring-violet-600/20 dark:bg-violet-500/10 dark:text-violet-300 dark:ring-violet-400/20", dot: "bg-violet-500" },
   awaiting_approval: { label: "Awaiting approval", cls: "bg-brand-50 text-brand-700 ring-brand-600/20 dark:bg-brand-500/10 dark:text-brand-300 dark:ring-brand-400/20", dot: "bg-brand-500" },
   returned: { label: "Returned to AP", cls: "bg-orange-50 text-orange-800 ring-orange-600/20 dark:bg-orange-500/10 dark:text-orange-300 dark:ring-orange-400/20", dot: "bg-orange-500" },
   approved: { label: "Approved", cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-400/20", dot: "bg-emerald-500" },
@@ -74,11 +76,12 @@ export const STATUS_META: Record<InvoiceStatus, { label: string; cls: string; do
 };
 
 export function StatusBadge({ status }: { status: InvoiceStatus }) {
+  const { t } = useT();
   const m = STATUS_META[status];
   return (
     <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", m.cls)}>
       <span className={cn("size-1.5 rounded-full", m.dot)} aria-hidden />
-      {m.label}
+      {t(`status.${status}`)}
     </span>
   );
 }

@@ -297,6 +297,8 @@ def submit(s: Session, ctx: Ctx, inv: Invoice, justification: str) -> None:
     if inv.status not in ("exception", "returned", "on_hold"):
         raise ApiError(409, "invalid_state", "Invoice is not waiting for AP review.")
     run = run_checks(s, inv)
+    if run.match.get("outcome") == "awaiting_goods_receipt":
+        raise ApiError(409, "awaiting_goods_receipt", "Waiting for goods receipt — the invoice is re-checked automatically once goods are posted.")
     if run.errors:
         raise ApiError(409, "validation_errors", "Resolve all validation errors before sending to approval.",
                        {"errors": [r for r in run.results if r["severity"] == "error"]})
