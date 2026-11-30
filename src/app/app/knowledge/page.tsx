@@ -30,7 +30,7 @@ export default function KnowledgePage() {
   return (
     <div className="animate-in">
       <PageHeader title={t("nav.knowledge")} description={L("Ask questions about approved AP policies. Answers quote their sources and respect your role's access rights.", "Fragen zu freigegebenen Richtlinien stellen. Antworten zitieren ihre Quellen und beachten die Zugriffsrechte Ihrer Rolle.")} />
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="space-y-6 xl:col-span-2">
           <Card className="p-5">
             <form onSubmit={(e) => { e.preventDefault(); ask(q); }} className="flex gap-2">

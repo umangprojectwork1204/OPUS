@@ -121,7 +121,7 @@ export default function Home() {
                     <div key={k} className="rounded-lg border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
                       <p className="text-slate-500">{k}</p>
                       <p className="tabular mt-0.5 font-medium">{v}</p>
-                      <p className="mt-1 text-[10px] text-emerald-600 dark:text-emerald-400">● {L("exact · XML", "exakt · XML")}</p>
+                      <p className="mt-1 text-[10px] text-emerald-700 dark:text-emerald-400">● {L("exact · XML", "exakt · XML")}</p>
                     </div>
                   ))}
                 </div>
@@ -131,7 +131,7 @@ export default function Home() {
                   ))}
                 </div>
                 <div className="mt-3 flex gap-2">
-                  <span className="flex-1 rounded-lg bg-emerald-600 py-2 text-center text-xs font-medium text-white">{L("Approve", "Freigeben")}</span>
+                  <span className="flex-1 rounded-lg bg-emerald-700 py-2 text-center text-xs font-medium text-white">{L("Approve", "Freigeben")}</span>
                   <span className="flex-1 rounded-lg border border-slate-200 bg-white py-2 text-center text-xs font-medium dark:border-slate-700 dark:bg-slate-900">{L("Return to AP", "Zurück an Buchhaltung")}</span>
                 </div>
               </div>
@@ -195,8 +195,8 @@ export default function Home() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {[
-              { icon: FileCode2, t: "XRechnung", d: L("UBL and CII syntaxes parsed. Full KoSIT schematron validation is planned.", "UBL- und CII-Syntax werden gelesen. Vollständige KoSIT-Validierung ist geplant.") },
-              { icon: BadgeCheck, t: "ZUGFeRD / Factur-X", d: L("Hybrid PDF with embedded XML. Planned next.", "Hybrid-PDF mit eingebettetem XML. Als Nächstes geplant.") },
+              { icon: FileCode2, t: "XRechnung", d: L("UBL and CII parsed; selected EN 16931 rules checked; optional connector to the official KoSIT validator.", "UBL und CII werden gelesen; ausgewählte EN-16931-Regeln geprüft; optionale Anbindung an den offiziellen KoSIT-Validator.") },
+              { icon: BadgeCheck, t: "ZUGFeRD / Factur-X", d: L("Hybrid PDFs: the embedded XML is read in the backend.", "Hybrid-PDFs: Das eingebettete XML wird im Backend gelesen.") },
               { icon: Truck, t: L("Goods receipt", "Wareneingang"), d: L("Three-way match: nothing is approved beyond what physically arrived.", "Dreiwegeabgleich: Freigegeben wird nur, was tatsächlich geliefert wurde.") },
               { icon: Users, t: L("German & English", "Deutsch & Englisch"), d: L("Switch language anytime. German number, date and currency formats.", "Sprache jederzeit umschaltbar. Deutsche Zahlen-, Datums- und Währungsformate.") },
             ].map((x) => (
@@ -231,12 +231,12 @@ export default function Home() {
       </section>
 
       <section id="roadmap" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
-        <SectionTitle kicker="Roadmap" title={L("Honest about what exists today", "Ehrlich darüber, was es heute gibt")} text={L("The public demo runs in your browser on synthetic data. The backend runs locally with Docker.", "Die öffentliche Demo läuft im Browser mit synthetischen Daten. Das Backend läuft lokal mit Docker.")} />
+        <SectionTitle kicker="Roadmap" title={L("Honest about what exists today", "Ehrlich darüber, was es heute gibt")} text={L("The public demo runs in your browser on synthetic data. The full backend runs with Docker; the same interface connects to it with a sign-in.", "Die öffentliche Demo läuft im Browser mit synthetischen Daten. Das vollständige Backend läuft mit Docker; dieselbe Oberfläche verbindet sich nach Anmeldung damit.")} />
         <div className="mt-12 grid gap-4 md:grid-cols-3">
           {[
-            { tag: L("Live in browser demo", "In der Browser-Demo"), icon: CheckCircle2, tone: "bg-emerald-500", items: [L("XRechnung UBL/CII parsing", "XRechnung UBL/CII lesen"), L("12 validation rules", "12 Prüfregeln"), L("Three-way matching & goods receipts", "Dreiwegeabgleich & Wareneingang"), L("Approvals with separation of duties", "Freigaben mit Funktionstrennung"), L("Exception assistant & policy Q&A", "Prüfassistent & Richtlinien-Q&A"), L("German / English", "Deutsch / Englisch")] },
-            { tag: L("Built in backend (local)", "Im Backend (lokal)"), icon: Database, tone: "bg-brand-500", items: [L("FastAPI + PostgreSQL, row-level security", "FastAPI + PostgreSQL, Row-Level Security"), L("Sign-in, organisations, roles", "Anmeldung, Organisationen, Rollen"), L("PDF extraction: rules + local AI", "PDF-Auslesung: Regeln + lokale KI"), L("SHA-256 audit chain", "SHA-256-Prüfkette"), L("54 automated tests", "54 automatisierte Tests")] },
-            { tag: L("Next", "Als Nächstes"), icon: ArrowRight, tone: "bg-slate-400", items: [L("Connect this UI to the backend", "Diese Oberfläche ans Backend anbinden"), L("ZUGFeRD and KoSIT validation", "ZUGFeRD und KoSIT-Validierung"), L("Email intake", "E-Mail-Eingang"), L("ERP sandbox adapter", "ERP-Sandbox-Adapter"), L("Pilot with a partner company", "Pilot mit einem Partnerunternehmen")] },
+            { tag: L("Live in browser demo", "In der Browser-Demo"), icon: CheckCircle2, tone: "bg-emerald-500", items: [L("XRechnung UBL/CII parsing", "XRechnung UBL/CII lesen"), L("Validation rules & three-way matching", "Prüfregeln & Dreiwegeabgleich"), L("Approvals with separation of duties", "Freigaben mit Funktionstrennung"), L("Exception assistant & policy Q&A", "Prüfassistent & Richtlinien-Q&A"), L("German / English, accessible UI", "Deutsch / Englisch, barrierearme Oberfläche")] },
+            { tag: L("Built in the backend", "Im Backend umgesetzt"), icon: Database, tone: "bg-brand-500", items: [L("Sign-in, organisations, row-level security", "Anmeldung, Organisationen, Row-Level Security"), L("ZUGFeRD + EN 16931/XRechnung checks", "ZUGFeRD + EN-16931/XRechnung-Prüfungen"), L("E-mail & API intake, PDF extraction with local AI", "E-Mail- & API-Eingang, PDF-Auslesung mit lokaler KI"), L("ERP sandbox adapter, signed webhooks, export jobs", "ERP-Sandbox-Adapter, signierte Webhooks, Exportjobs"), L("CI, E2E & accessibility tests, backups", "CI, E2E- & Barrierefreiheitstests, Backups")] },
+            { tag: L("Next", "Als Nächstes"), icon: ArrowRight, tone: "bg-slate-400", items: [L("Pilot with a partner company", "Pilot mit einem Partnerunternehmen"), L("Multi-factor authentication", "Mehr-Faktor-Anmeldung"), L("Malware scanning of uploads", "Virenprüfung von Uploads"), L("Retention & deletion jobs", "Aufbewahrungs- und Löschjobs"), L("Real ERP connector (after authorization)", "Echter ERP-Connector (nach Freigabe)")] },
           ].map((c) => (
             <div key={c.tag} className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
               <p className="flex items-center gap-2 text-sm font-semibold"><span className={`size-2 rounded-full ${c.tone}`} />{c.tag}</p>

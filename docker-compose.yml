@@ -27,6 +27,7 @@ services:
       OPUS_DATABASE_URL: postgresql+psycopg://opus_app:opus@db:5432/opus
       OPUS_MIGRATION_DATABASE_URL: postgresql+psycopg://opus_owner:opus@db:5432/opus
       OPUS_JWT_SECRET: change-me-local-dev-secret-at-least-32-characters
+      OPUS_SECRET_KEY: change-me-local-dev-encryption-key-32-characters
       OPUS_EXTRACTOR: heuristic        # set to "ensemble" when Ollama runs
       OPUS_LLM_PROVIDER: none          # set to "ollama" when Ollama runs
       OPUS_OLLAMA_URL: http://ollama:11434

@@ -128,7 +128,11 @@ def list_invoices(
                               Invoice.supplier_name.ilike(like), Invoice.po_number.ilike(like)))
     total = s.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = s.execute(stmt.order_by(Invoice.received_at.desc()).limit(limit).offset(offset)).scalars().all()
-    items = [detail(s, ctx, i) if expand else summary(i, services.latest_run(s, i)) for i in rows]
+    if expand:
+        items = [detail(s, ctx, i) for i in rows]
+    else:  # one query for all latest validation runs instead of one per invoice (avoids N+1)
+        runs = services.latest_runs(s, [i.id for i in rows])
+        items = [summary(i, runs.get(i.id)) for i in rows]
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 

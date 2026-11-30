@@ -18,6 +18,11 @@ Discovery answers were given by the project owner on 2026-11-29 (see `DISCOVERY.
 | ADR-0011 | 2026-11-29 | Tenant isolation in two layers: app filters + PostgreSQL RLS with non-owner runtime role | Accepted |
 | ADR-0012 | 2026-11-29 | Backend domain logic is the source of truth; browser demo mirrors it for the free public demo | Accepted |
 | ADR-0013 | 2026-11-29 | Invoices awaiting goods receipt cannot be submitted manually; they are released by posting the receipt | Accepted |
+| ADR-0014 | 2026-11-30 | Conformance: own subset of EN 16931/XRechnung rules + optional official KoSIT validator; never claim full validation | Accepted |
+| ADR-0015 | 2026-11-30 | Machine access via tenant-bound, hashed, scoped API keys | Accepted |
+| ADR-0016 | 2026-11-30 | Exports run as idempotent jobs through a vendor-neutral adapter interface; no real ERP without authorization | Accepted |
+| ADR-0017 | 2026-11-30 | Frontend live mode selected at build time; demo mode remains the free public site | Accepted |
+| ADR-0018 | 2026-11-30 | Backups via a read-only BYPASSRLS role; RLS stays forced for owner and app | Accepted |
 
 ---
 
@@ -66,3 +71,21 @@ Add an i18n layer with message files `de` and `en`; German number/date/currency 
 ## ADR-0013 — No manual bypass of missing goods receipt
 **Context:** Found during UI review: an on-hold invoice could be submitted with a justification, bypassing the three-way check.
 **Decision:** Submission is refused while the match outcome is `awaiting_goods_receipt` (409 in API, disabled in UI). Posting the goods receipt re-checks and routes the invoice automatically. Services without physical receipt should use a PO with service-entry confirmation (future) or a non-PO justification.
+
+## ADR-0014 — Conformance checking
+**Decision:** OPUS checks a documented subset of EN 16931/XRechnung business rules on the terms it parses (rule R13, warning level) and can call the official KoSIT validator if one is configured. Results record their source (`opus-subset` vs `kosit`).
+**Consequences:** Honest, useful signal without bundling Java; full validation requires operating the KoSIT validator.
+
+## ADR-0015 — API keys
+**Decision:** Keys have the form `opk_<tenant-uuid>_<secret>`. Only SHA-256 hashes are stored. The embedded tenant ID lets the key be resolved inside a tenant-bound transaction, so RLS also protects key lookup. Keys carry scopes (`intake:email`, `intake:upload`, `po:import`) and act on behalf of the creating admin (admins cannot approve → separation of duties holds).
+
+## ADR-0016 — Export jobs and adapters
+**Decision:** Exports are jobs with a client-supplied idempotency key; adapters (mock ERP, signed webhook; CSV stays as direct download) implement one interface. Failures are retried up to `OPUS_EXPORT_MAX_ATTEMPTS`, then dead-lettered; manual re-drive is audited. Webhook targets must be https and public in production (SSRF guard).
+
+## ADR-0017 — Live vs demo mode
+**Decision:** `NEXT_PUBLIC_API_URL` at build time selects the API-backed store; otherwise the in-browser demo store is used. Both implement the same `StoreValue` contract, so pages are shared. Tokens are kept in `sessionStorage` (tab-scoped).
+**Consequences:** XSS would expose the session token → keep strict output encoding (React) and add a Content-Security-Policy on the hosting platform.
+
+## ADR-0018 — Backup role
+**Context:** Found in the restore drill: forced RLS hides all rows from the table owner, so `pg_dump` exported nothing.
+**Decision:** Dedicated `opus_backup` role with `BYPASSRLS` and SELECT-only grants (migration 0004). RLS remains forced for owner and runtime role.

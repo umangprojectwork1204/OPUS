@@ -32,3 +32,27 @@ All endpoints except login require `Authorization: Bearer <token>`. Errors: `{"e
 | `GET /api/v1/knowledge` · `POST` | knowledge:read / write | Policy documents (role-restricted) |
 | `POST /api/v1/knowledge/ask` | knowledge:read | Cited answer or refusal |
 | `GET /health` | — | Liveness + database check |
+
+## Integration endpoints (v0.3)
+Machine endpoints authenticate with `X-API-Key` (scoped); user endpoints with the bearer token.
+
+| Method & path | Auth | Purpose |
+|---|---|---|
+| `GET/POST /api/v1/integrations/api-keys` · `POST …/{id}/revoke` | users:manage | Manage API keys (key shown once) |
+| `POST /api/v1/intake/documents` | key scope `intake:upload` | Upload one XML/PDF file |
+| `POST /api/v1/intake/email` | key scope `intake:email` | Raw RFC 822 message (`message/rfc822`) |
+| `GET /api/v1/intake/emails` | invoice:read | Intake log |
+| `POST /api/v1/integrations/purchase-orders` | key scope `po:import` | Import POs from ERP (immutable once imported) |
+| `POST /api/v1/purchase-orders/import` | masterdata:write | Same, for signed-in users |
+| `GET/POST /api/v1/integrations/connections` | read / integrations:manage | `mock_erp` or `webhook` connectors |
+| `POST /api/v1/integrations/export` | invoice:export | Start export job (`idempotency_key` required) |
+| `GET /api/v1/integrations/export-jobs` · `POST …/{id}/retry` | read / invoice:export | Job status, retry / re-drive |
+| `GET /metrics` | optional bearer `OPUS_METRICS_TOKEN` | Prometheus metrics |
+
+`GET /api/v1/invoices?expand=true` returns full details (used by the UI); invoice details include `conformance`, `history`, `source_channel`, `erp_reference`.
+
+### Webhook signature (receiver side)
+```
+signature = "sha256=" + HMAC_SHA256(secret, X-OPUS-Timestamp + "." + raw_body)
+```
+Reject if the timestamp is older than 5 minutes or the signature differs (constant-time compare). Deduplicate on `Idempotency-Key`.

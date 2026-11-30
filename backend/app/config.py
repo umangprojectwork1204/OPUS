@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:4173"]  # OPUS_CORS_ORIGINS='["https://…"]'
     log_format: str = "text"  # "json" for structured logs in production
+    metrics_token: str = ""  # if set, /metrics requires "Authorization: Bearer <token>"
 
     # Extraction for PDFs: "heuristic" (no AI, always available), "ollama" (local LLM), "ensemble" (both, compared)
     extractor: str = "heuristic"

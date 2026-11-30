@@ -3,61 +3,61 @@
 **AI-assisted invoice processing and approval automation, built for German businesses.**
 **KI-gestützte Eingangsrechnungsprüfung mit menschlicher Freigabe – für Unternehmen in Deutschland.**
 
-OPUS captures incoming invoices, checks them with transparent deterministic rules, matches them against purchase orders **and goods receipts** (three-way match), routes exceptions to the right people and records every step in a tamper-evident audit trail. AI assists; rules decide; people approve.
+OPUS receives incoming invoices (upload, e-mail or API), reads XRechnung and ZUGFeRD deterministically, extracts PDFs with rules and an optional local AI model, validates them with versioned rules, matches them against purchase orders **and goods receipts**, routes exceptions to the right people, and exports approved invoices to an ERP through idempotent jobs. Every step lands in a tamper-evident audit trail. AI assists; rules decide; people approve.
 
-> **Status 0.2** — Independent portfolio project. Synthetic data only. Not certified; no GDPR/GoBD/tax compliance claimed. Not affiliated with SAP or any ERP vendor.
+> **Status 0.3** — Independent portfolio project, synthetic data only. Not certified; no GDPR/GoBD/tax compliance claimed. Not affiliated with SAP or any ERP vendor. See `docs/release-checklist.md` for what is verified and what is open.
 
-## Two ways to run it (both €0)
+## Three ways to run it (all €0)
 
-| | Browser demo (frontend) | Full stack (backend) |
+| | Browser demo | Full stack (live mode) |
 |---|---|---|
-| What | Landing page + complete demo app; logic runs in the browser | FastAPI + PostgreSQL API with real auth, tenancy, storage, AI pipeline |
+| What | Landing page + demo app, logic in the browser | Same UI with sign-in against the FastAPI + PostgreSQL backend |
 | Data | `localStorage`, synthetic | PostgreSQL, synthetic seed |
-| Hosting | Any free static host | Local Docker (free); cloud hosting later |
-| Run | `npm install && npm run dev` | `docker compose up -d db api` |
+| Run | `npm install && npm run dev` | `docker compose up -d db api` + `NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev` |
+| Host | any free static host | your own machine / VM (see `docs/deployment.md`) |
 
-## Features
+## Feature overview
 
-| Area | Browser demo | Backend |
+| Area | What exists |
+|---|---|
+| Intake | Upload, e-mail (raw RFC 822 endpoint + IMAP poller), machine API with scoped API keys |
+| Formats | XRechnung UBL + CII, ZUGFeRD/Factur-X (embedded XML), PDF (rules + optional local LLM with grounding checks) |
+| Validation | Ruleset `DE-AP-1.2.0`: 13 rules incl. a documented subset of EN 16931/XRechnung business rules; optional official KoSIT validator connector |
+| Matching | Two-/three-way with goods receipts, tolerances, cumulative over-invoicing, automatic release when goods arrive |
+| Workflow | Exception → correct → submit → approve/return/reject; approval limits, separation of duties, optimistic locking |
+| AI | Read-only exception analyst; policy knowledge base with citations and role filtering; local models only |
+| Integrations | ERP adapter interface (mock ERP sandbox, signed webhook), export jobs with idempotency/retries/dead-letter, PO import |
+| Security | Argon2id, JWT revocation, lockout, PostgreSQL row-level security, append-only SHA-256 audit chain, XXE/SSRF/CSV-injection guards |
+| Operations | JSON logs with correlation IDs, Prometheus `/metrics`, backup/restore scripts (drill done), runbook |
+| UX | German/English, dark mode, ⌘K palette, responsive to 375 px, WCAG 2.1 AA automated checks |
+
+## Tests (all run locally on 2026-11-30)
+| Suite | Command | Result |
 |---|---|---|
-| Identity & tenancy | Role switcher (4 roles) | Argon2 passwords, JWT, lockout, revocation, **PostgreSQL row-level security**, 2 demo tenants |
-| Intake | XRechnung UBL/CII, PDF (manual capture) | + SHA-256 dedupe, write-once storage, magic-byte checks, XXE-safe parsing |
-| Extraction | Deterministic XML | + PDF: rule-based extractor, **local LLM via Ollama** (optional), ensemble with grounding checks |
-| Validation | 12 rules (`DE-AP-1.1.0`), bilingual explanations | same rules in Python (source of truth) |
-| Matching | Two-/three-way, goods receipts, cumulative over-invoicing | same |
-| Workflow | Exception → submit → approve/return/reject, threshold, separation of duties | + optimistic locking, explicit state machine |
-| AI | Exception assistant (read-only), policy Q&A with citations | + agent run log, optional LLM summaries/answers, role-filtered retrieval |
-| Audit | Hash-chained log | SHA-256 chain, append-only DB grants, verify endpoint |
-| Analytics & admin | Dashboard, settings, permission matrix | KPI API with metric definitions, users/roles API, settings versioning |
-| UX | German/English, dark mode, ⌘K palette, responsive | OpenAPI docs at `/docs` |
+| Frontend unit | `npm test` | 26 passed |
+| Backend unit/API/security (PostgreSQL) | `cd backend && pytest` | 69 passed |
+| Demo E2E | `npm run e2e:demo` | all checks passed |
+| Live E2E against API | `npm run e2e:live` | 12/12 passed |
+| Accessibility (axe-core, light+dark) | `npm run e2e:a11y` | 0 serious/critical on 10 pages |
+| Dependency audits | `pip-audit`, `npm audit --omit=dev` | 0 known vulnerabilities |
 
-## Quick start — browser demo
-```bash
-npm install
-npm run dev          # http://localhost:3000
-npm test             # 26 unit tests
-npm run build        # static site in ./out (deploy anywhere for free)
-```
+CI runs all of the above on GitHub Actions (`.github/workflows/ci.yml`).
 
 ## Quick start — backend
 ```bash
 docker compose up -d db api                    # API → http://localhost:8000/docs
 docker compose exec api python -m app.seed     # demo data (password: OpusDemo2026!)
-# optional local AI (needs ~5 GB RAM):
-docker compose --profile ai up -d ollama
-docker compose exec ollama ollama pull qwen2.5:7b-instruct
-# then set OPUS_EXTRACTOR=ensemble and OPUS_LLM_PROVIDER=ollama for the api service
 ```
-Without Docker: see `backend/README.md`.
-
-Demo logins (backend): `lena.fischer@musterwerk.example` (clerk), `jonas.weber@…` (approver), `miriam.koch@…` (finance manager), `tobias.braun@…` (admin), `anna.schulz@…` (auditor), `max.muster@beispiel.example` (other tenant).
-
-## Tests
-- Frontend: 26 Vitest tests (money, rules, three-way matching, permissions, CSV).
-- Backend: 54 pytest tests against real PostgreSQL — including RLS isolation, append-only audit, XXE, lockout, separation of duties, optimistic locking, goods-receipt release, LLM grounding (mocked), agent read-only guarantee, RAG permission filtering.
-
-## Free deployment (frontend)
-Vercel Hobby (non-commercial), Cloudflare Pages or Netlify: build `npm run build`, output `out/`.
+Demo logins: `lena.fischer@musterwerk.example` (clerk), `jonas.weber@…` (approver), `miriam.koch@…` (finance manager), `tobias.braun@…` (admin), `anna.schulz@…` (auditor), `max.muster@beispiel.example` (other tenant).
+Without Docker: `backend/README.md`.
 
 ## Documentation
-`docs/architecture.md` · `docs/security.md` · `docs/api.md` · `docs/master/DECISION_LOG.md` · `docs/master/CHANGELOG.md` · `CLAUDE.md`
+| | |
+|---|---|
+| `docs/architecture.md` | system overview, state machine |
+| `docs/api.md` | endpoints, webhook signatures |
+| `docs/security.md` · `docs/privacy.md` | controls, known gaps, privacy drafts |
+| `docs/deployment.md` · `docs/runbook.md` | running in production, incidents, backups |
+| `docs/release-checklist.md` | Phase 12 gates with evidence, performance numbers |
+| `docs/pilot-proposal.md` | template for a pilot with a company |
+| `docs/master/DECISION_LOG.md` · `CHANGELOG.md` | decisions (ADR-0001…0018), history |

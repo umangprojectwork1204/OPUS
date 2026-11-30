@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.0 — 2026-11-30 — Roadmap "Next" + Phases 11–13
+**E-invoicing**
+- ZUGFeRD / Factur-X: embedded CII XML extracted from hybrid PDFs and parsed deterministically.
+- Rule R13 (ruleset DE-AP-1.2.0): selected EN 16931 / XRechnung business rules (BR-01…BR-16, BR-CO-10/15, BR-DE-1/2/15/21) — explicitly a subset.
+- Optional connector to the official KoSIT validator (daemon mode); never reports validation that did not happen.
+
+**Integration hub (Phase 11)**
+- API keys (hash-only, tenant-bound, scoped, revocable); machine endpoints for document intake and PO import.
+- Email intake: raw RFC 822 endpoint + IMAP poller job, Message-ID dedupe, sender-domain allowlist.
+- ERP adapter interface with mock ERP sandbox and signed webhook adapter (HMAC-SHA256, timestamp, SSRF guard).
+- Export jobs: idempotency keys, retries, dead-letter state, audited manual re-drive; ERP reference stored on invoices.
+
+**Frontend live mode**
+- Build with `NEXT_PUBLIC_API_URL` → sign-in screen and the full UI against the API (server-side checks, permissions, audit, agent, knowledge base). Demo mode unchanged.
+
+**Release readiness (Phase 12)**
+- E2E suites: `e2e/demo.mjs`, `e2e/live.mjs` (12 checks across 4 roles + 2nd tenant), `e2e/a11y.mjs` (axe-core, WCAG 2.1 AA rules, light/dark).
+- Accessibility fixes: contrast tokens for secondary text, success buttons, document preview; valid definition-list markup.
+- Mobile fix: settings, upload, knowledge and invoice grids no longer overflow at 375 px.
+- Performance: N+1 query removed from invoice list; load test script; results in `docs/release-checklist.md`.
+- GitHub Actions CI: lint, unit/API tests, dependency audits, E2E and accessibility.
+
+**Operations (Phase 13)**
+- JSON logs with correlation IDs, Prometheus `/metrics`, backup/restore scripts with checksums, read-only `opus_backup` role (migration 0004), restore drill.
+- Docs: deployment guide, runbook, release checklist, privacy drafts, pilot proposal template, `.env.example`.
+
 ## 0.2.0 — 2026-11-29 — Phases 2–10
 **Backend (new, `backend/`)**
 - FastAPI + PostgreSQL modular monolith with Alembic migrations and Docker Compose.

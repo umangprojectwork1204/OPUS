@@ -89,7 +89,7 @@ export default function PurchaseOrdersPage() {
                                 <td className="px-3 py-2 font-mono text-xs">{l.sku}</td>
                                 <td className="px-3 py-2">{l.description}</td>
                                 <td className="tabular px-3 py-2 text-right">{l.quantity}</td>
-                                <td className={cn("tabular px-3 py-2 text-right", (rec[l.sku] ?? 0) < l.quantity && "text-amber-600 dark:text-amber-400")}>{rec[l.sku] ?? 0}</td>
+                                <td className={cn("tabular px-3 py-2 text-right", (rec[l.sku] ?? 0) < l.quantity && "text-amber-700 dark:text-amber-400")}>{rec[l.sku] ?? 0}</td>
                                 <td className="tabular px-3 py-2 text-right">{formatMoney(l.unitPriceCents)}</td>
                                 <td className="tabular px-3 py-2 text-right">{formatMoney(lineNet(l.quantity, l.unitPriceCents))}</td>
                               </tr>

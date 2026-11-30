@@ -154,7 +154,7 @@ function InvoicesInner() {
                         <td className="tabular px-3 py-3 text-right font-medium">{formatMoney(i.grossCents, i.currency)}</td>
                         <td className="px-3 py-3"><MatchBadge outcome={ev.match.outcome} /></td>
                         <td className="px-3 py-3 text-xs">
-                          {ev.errors ? <span className="text-rose-600 dark:text-rose-400">{t("common.errors", { n: ev.errors })}</span> : ev.warnings ? <span className="text-amber-600 dark:text-amber-400">{t("common.warnings", { n: ev.warnings })}</span> : <span className="text-emerald-600 dark:text-emerald-400">{t("common.allPassed")}</span>}
+                          {ev.errors ? <span className="text-rose-600 dark:text-rose-400">{t("common.errors", { n: ev.errors })}</span> : ev.warnings ? <span className="text-amber-700 dark:text-amber-400">{t("common.warnings", { n: ev.warnings })}</span> : <span className="text-emerald-700 dark:text-emerald-400">{t("common.allPassed")}</span>}
                         </td>
                         <td className="px-5 py-3"><StatusBadge status={i.status} /></td>
                       </tr>

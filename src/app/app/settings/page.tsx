@@ -54,7 +54,7 @@ export default function SettingsPage() {
           {L("Read-only for your role. Switch to the Finance Manager or System Admin to make changes.", "Für Ihre Rolle nur lesbar. Wechseln Sie zur Leitung Finanzen oder Systemadministration, um Änderungen vorzunehmen.")}
         </div>
       )}
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader title={L("Matching & approval rules", "Abgleich- und Freigaberegeln")} subtitle={`${L("Validation ruleset", "Prüfregelwerk")} ${RULESET_VERSION}`} />
           <div className="grid gap-4 p-5 sm:grid-cols-2">

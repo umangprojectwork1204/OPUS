@@ -41,3 +41,15 @@ app/routers/     HTTP API
 app/services.py  orchestration: persistence + rules + workflow + audit
 migrations/      Alembic (0002 = RLS policies and grants)
 ```
+
+## Scheduled jobs
+```bash
+python -m app.jobs poll-mailbox --tenant musterwerk     # IMAP: OPUS_IMAP_HOST/PORT/USER/PASSWORD/FOLDER
+python -m app.jobs retry-exports --tenant musterwerk    # retries failed export jobs
+```
+
+## Database roles
+`opus_owner` (migrations) · `opus_app` (runtime, RLS forced, audit append-only) · `opus_backup` (read-only, BYPASSRLS, for `pg_dump`). Create them with `../scripts/ci-db-setup.sh`.
+
+## Load test
+`python scripts/loadtest.py --users 10 --seconds 20` — results in `../docs/release-checklist.md`.

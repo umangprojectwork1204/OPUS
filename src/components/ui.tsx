@@ -35,7 +35,7 @@ const VARIANTS: Record<Variant, string> = {
   secondary: "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800",
   ghost: "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
   danger: "bg-rose-600 text-white hover:bg-rose-700",
-  success: "bg-emerald-600 text-white hover:bg-emerald-700",
+  success: "bg-emerald-700 text-white hover:bg-emerald-800",
 };
 
 export function Button({

@@ -122,7 +122,7 @@ function InvoiceInner() {
 
       {open && <AssistantPanel inv={inv} />}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <DocumentPreview inv={inv} />
         <Card className="min-w-0">
           <div className="flex gap-1 overflow-x-auto border-b border-slate-100 px-3 pt-3 dark:border-slate-800" role="tablist">
@@ -345,7 +345,7 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
             <div className="flex justify-between gap-4">
               <div>
                 <p className="text-base font-bold">{inv.supplierName}</p>
-                <p className="text-slate-500">USt-IdNr. {inv.supplierVatId}</p>
+                <p className="text-slate-600">USt-IdNr. {inv.supplierVatId}</p>
               </div>
               <div className="text-right">
                 <p className="text-lg font-bold tracking-wide">RECHNUNG</p>
@@ -354,7 +354,7 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
               </div>
             </div>
             <div className="mt-5">
-              <p className="text-slate-500">An</p>
+              <p className="text-slate-600">An</p>
               <p>Musterwerk GmbH · Industriestraße 12 · 70565 Stuttgart</p>
               {inv.poNumber && <p className="mt-1">Ihre Bestellung: {inv.poNumber}</p>}
             </div>
@@ -381,8 +381,8 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
               <p className="flex justify-between"><span>USt.</span><span>{formatMoney(inv.vatCents)}</span></p>
               <p className="flex justify-between border-t border-slate-300 pt-1 font-bold"><span>Gesamt</span><span>{formatMoney(inv.grossCents)}</span></p>
             </div>
-            <p className="mt-6 text-[10px] text-slate-500">Zahlbar bis {formatDate(inv.dueDate)}. {inv.live ? "Darstellung aus erfassten Daten." : "Synthetisches Demo-Dokument."}</p>
-            {liveNote && <p className="mt-2 font-sans text-[11px] text-slate-500">{liveNote}</p>}
+            <p className="mt-6 text-[10px] text-slate-600">Zahlbar bis {formatDate(inv.dueDate)}. {inv.live ? "Darstellung aus erfassten Daten." : "Synthetisches Demo-Dokument."}</p>
+            {liveNote && <p className="mt-2 font-sans text-[11px] text-slate-600">{liveNote}</p>}
           </div>
         )}
       </div>
@@ -430,7 +430,7 @@ function DataTab({ inv }: { inv: Invoice }) {
                   {corr ? <>{corr.from === corr.to ? L("Verified", "Geprüft") : L(`Corrected from “${corr.from || "∅"}”`, `Korrigiert von „${corr.from || "∅"}“`)} {L("by", "von")} {userName(corr.by)} — {corr.reason}</> : evd ? evd.source : L("Not captured", "Nicht erfasst")}
                 </p>
               </dd>
-              <div className="flex items-start gap-1.5 justify-self-end">
+              <dd className="flex items-start gap-1.5 justify-self-end">
                 {corr ? <Pill tone="green"><CheckCircle2 className="size-3" /> {L("reviewed", "geprüft")}</Pill> : <ConfidencePill value={evd?.confidence} />}
                 {canEdit.ok && (
                   <>
@@ -444,7 +444,7 @@ function DataTab({ inv }: { inv: Invoice }) {
                     </button>
                   </>
                 )}
-              </div>
+              </dd>
             </div>
           );
         })}
@@ -502,7 +502,7 @@ function DataTab({ inv }: { inv: Invoice }) {
 }
 
 const SEV: Record<Severity, { icon: React.ComponentType<{ className?: string }>; cls: string }> = {
-  pass: { icon: CheckCircle2, cls: "text-emerald-600 dark:text-emerald-400" },
+  pass: { icon: CheckCircle2, cls: "text-emerald-700 dark:text-emerald-400" },
   warning: { icon: AlertTriangle, cls: "text-amber-500" },
   error: { icon: XCircle, cls: "text-rose-600 dark:text-rose-400" },
   skipped: { icon: CircleSlash, cls: "text-slate-400" },

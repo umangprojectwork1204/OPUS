@@ -19,7 +19,7 @@ from .models import (
 from .samples import SampleInvoice, SampleLine, to_pdf, to_ubl
 from .security import hash_password
 
-DEMO_PASSWORD = "OpusDemo2026!"
+DEMO_PASSWORD = "OpusDemo2026!"  # noqa: S105 - public password for synthetic demo data only
 
 USERS = [
     ("lena.fischer@musterwerk.example", "Lena Fischer", "clerk", "Accounts Payable Clerk"),

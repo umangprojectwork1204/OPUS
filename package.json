@@ -2,13 +2,16 @@
   "name": "opus",
   "version": "0.1.0",
   "private": true,
-  "description": "OPUS – AI-assisted invoice processing and approval automation (demo)",
+  "description": "OPUS \u2013 AI-assisted invoice processing and approval automation (demo)",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "preview": "npx --yes serve out",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:demo": "node e2e/demo.mjs",
+    "e2e:live": "node e2e/live.mjs",
+    "e2e:a11y": "node e2e/a11y.mjs"
   },
   "dependencies": {
     "lucide-react": "1.84.0",
@@ -21,6 +24,8 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.63.0",
     "tailwindcss": "4.3.5",
     "typescript": "^5",
     "vitest": "^3"

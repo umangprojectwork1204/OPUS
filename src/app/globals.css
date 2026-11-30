@@ -25,9 +25,14 @@
 
 :root {
   color-scheme: light;
+  /* Accessibility: secondary text must reach WCAG AA contrast (≥ 4.5:1).
+     Default slate-400 is too light on white, slate-500 too dark on the dark surfaces. */
+  --color-slate-400: #64748b;
 }
 .dark {
   color-scheme: dark;
+  --color-slate-400: #94a3b8;
+  --color-slate-500: #8b9bb0;
 }
 
 html,

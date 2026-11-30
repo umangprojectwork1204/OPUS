@@ -135,6 +135,15 @@ def latest_run(s: Session, inv: Invoice) -> ValidationRun | None:
                      .order_by(ValidationRun.created_at.desc()).limit(1)).scalar_one_or_none()
 
 
+def latest_runs(s: Session, invoice_ids: list[uuid.UUID]) -> dict[uuid.UUID, ValidationRun]:
+    if not invoice_ids:
+        return {}
+    rn = func.row_number().over(partition_by=ValidationRun.invoice_id, order_by=ValidationRun.created_at.desc()).label("rn")
+    sub = select(ValidationRun.id, rn).where(ValidationRun.invoice_id.in_(invoice_ids)).subquery()
+    rows = s.execute(select(ValidationRun).join(sub, sub.c.id == ValidationRun.id).where(sub.c.rn == 1)).scalars()
+    return {r.invoice_id: r for r in rows}
+
+
 def reasons(run: ValidationRun) -> list[str]:
     out = [r["name"] for r in run.results if r["severity"] == "error"]
     out += [r["name"] for r in run.results if r["severity"] == "warning" and r["id"] in BLOCKING_WARNINGS]

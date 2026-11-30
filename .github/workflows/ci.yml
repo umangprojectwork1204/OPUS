@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PGHOST: localhost
+  PGPORT: "5432"
+  PGUSER: postgres
+  PGPASSWORD: postgres
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Dependency audit (production deps)
+        run: npm audit --omit=dev --audit-level=high
+
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run: { working-directory: backend }
+    env:
+      OPUS_TEST_PG_HOST: localhost
+      OPUS_TEST_PG_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/pyproject.toml }
+      - run: ../scripts/ci-db-setup.sh
+      - run: pip install -e ".[dev]" pip-audit
+      - name: Lint (incl. security rules)
+        run: |
+          ruff check app tests --select E,F,W,B --ignore E501,B008,B904,E741,E731
+          ruff check app --select S
+      - run: pytest
+      - name: Dependency audit
+        run: pip-audit --skip-editable
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [frontend, backend]
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      OPUS_DATABASE_URL: postgresql+psycopg://opus_app:opus@localhost:5432/opus
+      OPUS_MIGRATION_DATABASE_URL: postgresql+psycopg://opus_owner:opus@localhost:5432/opus
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/pyproject.toml }
+      - run: scripts/ci-db-setup.sh
+      - run: npm ci && npx playwright install --with-deps chromium
+      - name: Start API with seeded demo data
+        working-directory: backend
+        run: |
+          pip install -e .
+          alembic upgrade head
+          python -m app.seed
+          python -c "from datetime import date,timedelta;from decimal import Decimal as D;from app.samples import *;open('/tmp/zugferd.pdf','wb').write(to_zugferd(SampleInvoice('ZF-CI-1','Kessler Präzisionsteile GmbH','DE811234567',date.today()-timedelta(days=1),date.today()+timedelta(days=29),'PO-2026-1114',[SampleLine('KP-1001','Welle',D(1),1850)])))"
+          nohup uvicorn app.main:app --port 8000 > /tmp/api.log 2>&1 &
+      - name: Demo build — E2E + accessibility
+        run: |
+          npm run build && mv out out-demo
+          npx --yes serve out-demo -l 4174 > /dev/null 2>&1 &
+          sleep 3
+          BASE_URL=http://localhost:4174 node e2e/demo.mjs
+          BASE_URL=http://localhost:4174 node e2e/a11y.mjs
+      - name: Live build — E2E against the API
+        run: |
+          NEXT_PUBLIC_API_URL=http://localhost:8000 npm run build
+          npx --yes serve out -l 4173 > /dev/null 2>&1 &
+          sleep 3
+          BASE_URL=http://localhost:4173 ZUGFERD_FILE=/tmp/zugferd.pdf node e2e/live.mjs
+      - name: API log on failure
+        if: failure()
+        run: tail -100 /tmp/api.log
