@@ -31,10 +31,10 @@ export default function PurchaseOrdersPage() {
     setQty(Object.fromEntries(po.lines.map((l) => [l.sku, String(Math.max(0, l.quantity - (rec[l.sku] ?? 0)))])));
     setGrFor(po);
   };
-  const submitGr = () => {
+  const submitGr = async () => {
     if (!grFor) return;
     const lines = grFor.lines.map((l) => ({ sku: l.sku, quantity: Number((qty[l.sku] ?? "0").replace(",", ".")) || 0 }));
-    const r = postGoodsReceipt(grFor.number, lines);
+    const r = await postGoodsReceipt(grFor.number, lines);
     if (!r.ok) return toast(r.reason ?? "Error", "error");
     toast(r.released?.length ? t("po.grPostedReleased", { gr: r.number!, ids: r.released.join(", ") }) : t("po.grPosted", { gr: r.number! }));
     setGrFor(null);

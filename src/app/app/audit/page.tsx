@@ -10,12 +10,13 @@ import { useT } from "@/lib/i18n";
 const PAGE = 50;
 
 export default function AuditPage() {
-  const { state } = useStore();
+  const { state, mode, auditChain } = useStore();
   const { t, L } = useT();
   const [q, setQ] = useState("");
   const [type, setType] = useState("all");
   const [limit, setLimit] = useState(PAGE);
-  const chain = useMemo(() => verifyAuditChain(state.audit), [state.audit]);
+  const local = useMemo(() => (mode === "demo" ? verifyAuditChain(state.audit) : null), [state.audit, mode]);
+  const chain = mode === "live" ? auditChain : local;
   const types = useMemo(() => [...new Set(state.audit.map((e) => e.action.split(".")[0]))].sort(), [state.audit]);
 
   const list = useMemo(() => {
@@ -43,13 +44,19 @@ export default function AuditPage() {
         actions={<Button variant="secondary" onClick={download}><Download className="size-4" /> {L("Export JSON", "JSON exportieren")}</Button>}
       />
 
+      {!chain ? (
+        <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm text-brand-900 dark:border-brand-900/60 dark:bg-brand-500/10 dark:text-brand-200">
+          {L("Your role sees the history of invoices only. The full audit log and its verification are available to finance managers, administrators and auditors.", "Ihre Rolle sieht nur den Verlauf der Rechnungen. Das vollständige Protokoll und seine Prüfung sind für Leitung Finanzen, Administration und Revision verfügbar.")}
+        </div>
+      ) : (
       <div className={cn("mb-4 flex items-start gap-3 rounded-xl border p-4 text-sm", chain.ok ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/50 dark:bg-emerald-500/10 dark:text-emerald-200" : "border-rose-200 bg-rose-50 text-rose-900 dark:border-rose-900/50 dark:bg-rose-500/10 dark:text-rose-200")}>
         {chain.ok ? <ShieldCheck className="mt-0.5 size-4 shrink-0" /> : <ShieldAlert className="mt-0.5 size-4 shrink-0" />}
         <p>
           {chain.ok ? <><strong>{L("Hash chain verified.", "Hash-Kette geprüft.")}</strong> {L(`All ${state.audit.length} events link to their predecessor, so no entry has been altered or removed.`, `Alle ${state.audit.length} Ereignisse sind mit ihrem Vorgänger verkettet – kein Eintrag wurde verändert oder entfernt.`)}</> : <><strong>{L(`Hash chain broken at event #${chain.brokenAtSeq}.`, `Hash-Kette bei Ereignis #${chain.brokenAtSeq} unterbrochen.`)}</strong></>}
-          <span className="mt-0.5 block text-xs opacity-75">{L("The browser demo uses a lightweight hash; the backend uses SHA-256 and an append-only database table.", "Die Browser-Demo nutzt einen einfachen Hash; das Backend nutzt SHA-256 und eine nur anfügbare Datenbanktabelle.")}</span>
+          <span className="mt-0.5 block text-xs opacity-75">{mode === "live" ? L(`Verified on the server: SHA-256 chain over ${auditChain?.events ?? 0} events; the database grants no UPDATE/DELETE on the log.`, `Serverseitig geprüft: SHA-256-Kette über ${auditChain?.events ?? 0} Ereignisse; die Datenbank erlaubt kein UPDATE/DELETE im Protokoll.`) : L("The browser demo uses a lightweight hash; the backend uses SHA-256 and an append-only database table.", "Die Browser-Demo nutzt einen einfachen Hash; das Backend nutzt SHA-256 und eine nur anfügbare Datenbanktabelle.")}</span>
         </p>
       </div>
+      )}
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-3 sm:flex-row dark:border-slate-800">

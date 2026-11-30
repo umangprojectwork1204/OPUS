@@ -26,8 +26,8 @@ import { formatMoney } from "@/lib/money";
 import { TENANT } from "@/lib/seed";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { hydrated, state, user } = useStore();
-  const { t } = useT();
+  const { hydrated, state, user, mode, loadError } = useStore();
+  const { t, L } = useT();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -105,8 +105,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
       <div className="m-3 rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-        <p className="font-medium text-slate-700 dark:text-slate-300">{t("nav.demoTitle")}</p>
-        <p className="mt-1">{t("nav.demoText")}</p>
+        <p className="font-medium text-slate-700 dark:text-slate-300">{mode === "live" ? L("Live system", "Live-System") : t("nav.demoTitle")}</p>
+        <p className="mt-1">{mode === "live" ? L("Connected to the OPUS API. All actions are checked and recorded on the server.", "Verbunden mit der OPUS-API. Alle Aktionen werden serverseitig geprüft und protokolliert.") : t("nav.demoText")}</p>
       </div>
     </div>
   );
@@ -143,6 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+          {loadError && <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-500/10 dark:text-rose-200">{loadError}</p>}
           {hydrated ? children : <LoadingSkeleton />}
         </main>
       </div>
@@ -152,8 +153,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function RoleSwitcher() {
-  const { user, users, setUser, hydrated } = useStore();
-  const { t } = useT();
+  const { user, users, setUser, hydrated, mode, logout } = useStore();
+  const { t, L } = useT();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -174,8 +175,14 @@ function RoleSwitcher() {
       </button>
       {open && (
         <div className="animate-in absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl dark:border-slate-800 dark:bg-slate-900" role="menu">
-          <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{t("nav.actAs")}</p>
-          {users.map((u) => (
+          {mode === "live" ? (
+            <div className="px-2.5 py-2">
+              <p className="text-sm font-medium">{user.name}</p>
+              <p className="text-xs text-slate-500">{t(`role.${user.role}`)} · {user.title}</p>
+              <button onClick={() => logout?.()} className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">{L("Sign out", "Abmelden")}</button>
+            </div>
+          ) : <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-medium uppercase tracking-wide text-slate-400">{t("nav.actAs")}</p>}
+          {mode === "demo" && users.map((u) => (
             <button
               key={u.id}
               role="menuitemradio"

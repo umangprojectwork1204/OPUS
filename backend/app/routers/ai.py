@@ -31,7 +31,8 @@ def runs(ctx: Ctx = Depends(require(Perm.AUDIT_READ)), s: Session = Depends(get_
 def list_docs(ctx: Ctx = Depends(require(Perm.KNOWLEDGE_READ)), s: Session = Depends(get_db)):
     rows = s.execute(select(KnowledgeDocument).where(KnowledgeDocument.tenant_id == ctx.tenant_id).order_by(KnowledgeDocument.title)).scalars()
     return [{"id": str(d.id), "title": d.title, "source": d.source, "owner": d.owner, "version": d.version,
-             "allowed_roles": d.allowed_roles, "chunks": len(d.chunks)} for d in rows if ctx.role in d.allowed_roles]
+             "allowed_roles": d.allowed_roles, "chunks": len(d.chunks), "content": d.content}
+            for d in rows if ctx.role in d.allowed_roles]
 
 
 class DocIn(BaseModel):

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
+  Download,
   Check,
   CheckCircle2,
   CircleSlash,
@@ -29,8 +30,9 @@ import { centsToInput, formatMoney, lineNet } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { RULESET_VERSION, computedTotals, type Severity } from "@/lib/validation";
 import { roleCan } from "@/lib/permissions";
-import { analyse, type AnalystOutput } from "@/lib/analyst";
+import type { AnalystOutput } from "@/lib/analyst";
 import { useT } from "@/lib/i18n";
+import { downloadOriginal } from "@/lib/api";
 import type { HeaderField, Invoice } from "@/lib/types";
 
 export default function InvoicePage() {
@@ -96,6 +98,8 @@ function InvoiceInner() {
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {inv.supplierName || t("common.unknownSupplier")} · {inv.number || "—"} · {L("received", "eingegangen")} {formatDateTime(inv.receivedAt)}
+            {inv.live?.sourceChannel && inv.live.sourceChannel !== "upload" && <> · {L("via", "über")} {inv.live.sourceChannel === "email" ? "E-Mail" : "API"}</>}
+            {inv.live?.erpReference && <> · ERP {inv.live.erpReference}</>}
           </p>
         </div>
         <div className="text-left lg:text-right">
@@ -160,7 +164,7 @@ const ACTION_TEXT: Record<AnalystOutput["action"], [string, string]> = {
 };
 
 function AssistantPanel({ inv }: { inv: Invoice }) {
-  const { evaluationOf, user } = useStore();
+  const { runAnalyst } = useStore();
   const { L } = useT();
   const [out, setOut] = useState<AnalystOutput | null>(null);
   return (
@@ -173,7 +177,7 @@ function AssistantPanel({ inv }: { inv: Invoice }) {
             <p className="text-xs text-slate-500 dark:text-slate-400">{L("Read-only: explains the issue and proposes a next step. It never changes the invoice.", "Nur lesend: erklärt das Problem und schlägt einen nächsten Schritt vor. Ändert die Rechnung nie.")}</p>
           </div>
         </div>
-        {!out && <Button size="sm" onClick={() => setOut(analyse(inv, evaluationOf(inv), user.role))}><Sparkles className="size-3.5" /> {L("Explain this invoice", "Rechnung erklären")}</Button>}
+        {!out && <Button size="sm" onClick={async () => setOut(await runAnalyst(inv))}><Sparkles className="size-3.5" /> {L("Explain this invoice", "Rechnung erklären")}</Button>}
       </div>
       {out && (
         <div className="animate-in grid gap-5 px-5 py-4 lg:grid-cols-2">
@@ -224,9 +228,12 @@ function ActionBar({ inv }: { inv: Invoice }) {
   const blocked = roleAllowed.filter((o) => !o.d.ok);
   const needsJustification = (ev.match.outcome !== "matched" && ev.match.outcome !== "within_tolerance") || ev.warnings > 0;
 
-  const run = () => {
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
     const fn = { submit: () => submit(inv.id, text), approve: () => approve(inv.id, text), reject: () => reject(inv.id, text), return: () => returnToAp(inv.id, text) }[modal!];
-    const res = fn();
+    setBusy(true);
+    const res = await fn();
+    setBusy(false);
     if (!res.ok) return toast(res.reason ?? "Error", "error");
     toast({ submit: L("Sent to approval.", "Zur Freigabe gesendet."), approve: L("Invoice approved.", "Rechnung freigegeben."), reject: L("Invoice rejected.", "Rechnung abgelehnt."), return: L("Returned to AP.", "An die Buchhaltung zurückgegeben.") }[modal!]);
     setModal(null);
@@ -269,7 +276,7 @@ function ActionBar({ inv }: { inv: Invoice }) {
         open={modal !== null}
         onClose={() => setModal(null)}
         title={modal ? titles[modal] : ""}
-        footer={<><Button variant="secondary" onClick={() => setModal(null)}>{t("common.cancel")}</Button><Button variant={modal === "reject" ? "danger" : modal === "approve" ? "success" : "primary"} onClick={run}>{t("action.confirm")}</Button></>}
+        footer={<><Button variant="secondary" onClick={() => setModal(null)}>{t("common.cancel")}</Button><Button variant={modal === "reject" ? "danger" : modal === "approve" ? "success" : "primary"} onClick={run} disabled={busy}>{t("action.confirm")}</Button></>}
       >
         <div className="space-y-3 text-sm">
           <p className="text-slate-600 dark:text-slate-400">
@@ -302,6 +309,9 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
   const { L } = useT();
   const [showXml, setShowXml] = useState(false);
   const empty = inv.format === "pdf" && !inv.number && inv.lines.length === 0;
+  const liveNote = inv.live && inv.format === "pdf"
+    ? L(`Extracted on the server with ${inv.live.extractionMethod}. Check low-confidence fields against the original.`, `Serverseitig ausgelesen mit ${inv.live.extractionMethod}. Unsichere Felder mit dem Original abgleichen.`)
+    : null;
   return (
     <Card className="min-w-0 self-start">
       <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
@@ -309,7 +319,10 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
           {inv.format === "pdf" ? <FileText className="size-4 shrink-0 text-slate-400" /> : <Code2 className="size-4 shrink-0 text-slate-400" />}
           <span className="truncate">{inv.fileName}</span>
         </p>
-        <Pill tone={inv.format === "pdf" ? "slate" : "blue"}>{inv.format === "pdf" ? "PDF" : inv.format === "xrechnung-ubl" ? "XRechnung · UBL" : "XRechnung · CII"}</Pill>
+        <div className="flex shrink-0 items-center gap-2">
+          <Pill tone={inv.format === "pdf" ? "slate" : "blue"}>{inv.format === "pdf" ? "PDF" : inv.format === "zugferd" ? "ZUGFeRD" : inv.format === "xrechnung-ubl" ? "XRechnung · UBL" : "XRechnung · CII"}</Pill>
+          {inv.live && <Button size="sm" variant="ghost" onClick={() => downloadOriginal(inv.id, inv.fileName)}><Download className="size-3.5" /> {L("Original", "Original")}</Button>}
+        </div>
       </div>
       {inv.rawXml && (
         <div className="flex gap-1 px-5 pt-3">
@@ -324,7 +337,7 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
           <div className="grid aspect-[1/1.3] place-items-center rounded-lg border-2 border-dashed border-slate-200 p-6 text-center text-sm text-slate-500 dark:border-slate-700">
             <div>
               <FileText className="mx-auto mb-2 size-8 text-slate-300" />
-              {L("The PDF has been stored. In this browser demo, enter the fields manually under Extracted data. The backend extracts PDFs automatically (rules + optional local AI).", "Das PDF ist gespeichert. In dieser Browser-Demo die Felder unter „Erfasste Daten“ manuell eingeben. Das Backend liest PDFs automatisch aus (Regeln + optional lokale KI).")}
+              {liveNote ?? L("The PDF has been stored. In this browser demo, enter the fields manually under Extracted data. The backend extracts PDFs automatically (rules + optional local AI).", "Das PDF ist gespeichert. In dieser Browser-Demo die Felder unter „Erfasste Daten“ manuell eingeben. Das Backend liest PDFs automatisch aus (Regeln + optional lokale KI).")}
             </div>
           </div>
         ) : (
@@ -368,7 +381,8 @@ function DocumentPreview({ inv }: { inv: Invoice }) {
               <p className="flex justify-between"><span>USt.</span><span>{formatMoney(inv.vatCents)}</span></p>
               <p className="flex justify-between border-t border-slate-300 pt-1 font-bold"><span>Gesamt</span><span>{formatMoney(inv.grossCents)}</span></p>
             </div>
-            <p className="mt-6 text-[10px] text-slate-500">Zahlbar bis {formatDate(inv.dueDate)}. Synthetisches Demo-Dokument.</p>
+            <p className="mt-6 text-[10px] text-slate-500">Zahlbar bis {formatDate(inv.dueDate)}. {inv.live ? "Darstellung aus erfassten Daten." : "Synthetisches Demo-Dokument."}</p>
+            {liveNote && <p className="mt-2 font-sans text-[11px] text-slate-500">{liveNote}</p>}
           </div>
         )}
       </div>
@@ -388,9 +402,9 @@ function DataTab({ inv }: { inv: Invoice }) {
   const calc = computedTotals(inv);
   const lowThreshold = state.settings.lowConfidenceThreshold;
 
-  const save = () => {
+  const save = async () => {
     if (!editing) return;
-    const res = correct(inv.id, editing.key, editing.value, reason || (editing.verify ? L("Verified against source document", "Mit Originalbeleg abgeglichen") : ""));
+    const res = await correct(inv.id, editing.key, editing.value, reason || (editing.verify ? L("Verified against source document", "Mit Originalbeleg abgeglichen") : ""));
     if (!res.ok) return toast(res.reason ?? "Error", "error");
     toast(editing.verify ? L("Field marked as verified.", "Feld als geprüft markiert.") : L("Correction saved.", "Korrektur gespeichert."));
     setEditing(null);
@@ -506,7 +520,7 @@ function ChecksTab({ inv }: { inv: Invoice }) {
         <Pill tone="red">{t("common.errors", { n: ev.errors })}</Pill>
         <Pill tone="amber">{t("common.warnings", { n: ev.warnings })}</Pill>
         <Pill tone="green">{ev.rules.filter((r) => r.severity === "pass").length} {L("passed", "bestanden")}</Pill>
-        <span className="ml-auto text-slate-500">{L("Ruleset", "Regelwerk")} {RULESET_VERSION} · {L("deterministic", "deterministisch")}</span>
+        <span className="ml-auto text-slate-500">{L("Ruleset", "Regelwerk")} {inv.live?.validation?.ruleset ?? RULESET_VERSION} · {L("deterministic", "deterministisch")}</span>
       </div>
       <ul className="space-y-2">
         {rules.map((r) => {
@@ -583,8 +597,8 @@ function HistoryTab({ inv }: { inv: Invoice }) {
   const toast = useToast();
   const [text, setText] = useState("");
   const events = state.audit.filter((e) => e.invoiceId === inv.id);
-  const post = () => {
-    const r = addComment(inv.id, text);
+  const post = async () => {
+    const r = await addComment(inv.id, text);
     if (!r.ok) return toast(r.reason ?? "Error", "error");
     setText("");
   };

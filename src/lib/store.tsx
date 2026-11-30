@@ -20,11 +20,13 @@ import {
 import type { AuditEvent, GoodsReceipt, HeaderField, Invoice, PurchaseOrder, Settings, Supplier, User } from "./types";
 import { parseStructuredInvoice, ParseError } from "./xinvoice";
 import { useT } from "./i18n";
+import { analyse, type AnalystOutput } from "./analyst";
+import { KNOWLEDGE, answer, type Answer, type KnowledgeDoc } from "./knowledge";
 
 const STORAGE_KEY = "opus-demo-state-v2";
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-interface State {
+export interface State {
   version: 2;
   invoices: Invoice[];
   pos: PurchaseOrder[];
@@ -122,8 +124,12 @@ export interface UploadResult {
   message: string;
 }
 
-interface StoreValue {
+type MaybeAsync<T> = T | Promise<T>;
+
+export interface StoreValue {
+  mode: "demo" | "live";
   hydrated: boolean;
+  loadError?: string;
   state: State;
   user: User;
   users: User[];
@@ -131,21 +137,28 @@ interface StoreValue {
   setUser: (id: string) => void;
   check: (action: Parameters<typeof can>[1], inv?: Invoice) => Decision;
   upload: (files: File[]) => Promise<UploadResult[]>;
-  correct: (id: string, field: HeaderField, value: string, reason: string) => Decision;
-  submit: (id: string, justification?: string) => Decision;
-  approve: (id: string, comment?: string) => Decision;
-  reject: (id: string, reason: string) => Decision;
-  returnToAp: (id: string, reason: string) => Decision;
-  addComment: (id: string, text: string) => Decision;
-  exportApproved: (ids: string[]) => { ok: boolean; csv?: string; reason?: string };
-  updateSettings: (s: Partial<Settings>) => Decision;
-  postGoodsReceipt: (poNumber: string, lines: { sku: string; quantity: number }[]) => { ok: boolean; reason?: string; number?: string; released?: string[] };
+  correct: (id: string, field: HeaderField, value: string, reason: string) => MaybeAsync<Decision>;
+  submit: (id: string, justification?: string) => MaybeAsync<Decision>;
+  approve: (id: string, comment?: string) => MaybeAsync<Decision>;
+  reject: (id: string, reason: string) => MaybeAsync<Decision>;
+  returnToAp: (id: string, reason: string) => MaybeAsync<Decision>;
+  addComment: (id: string, text: string) => MaybeAsync<Decision>;
+  exportApproved: (ids: string[]) => MaybeAsync<{ ok: boolean; csv?: string; reason?: string }>;
+  updateSettings: (s: Partial<Settings>) => MaybeAsync<Decision>;
+  postGoodsReceipt: (poNumber: string, lines: { sku: string; quantity: number }[]) => MaybeAsync<{ ok: boolean; reason?: string; number?: string; released?: string[] }>;
   resetDemo: () => void;
+  runAnalyst: (inv: Invoice) => MaybeAsync<AnalystOutput>;
+  ask: (question: string) => MaybeAsync<Answer>;
+  knowledgeDocs: KnowledgeDoc[];
+  /** Server-verified audit chain (live mode); null in demo mode where the page verifies locally */
+  auditChain: { ok: boolean; brokenAtSeq?: number; events: number } | null;
+  logout?: () => void;
+  refresh: () => MaybeAsync<void>;
 }
 
-const StoreContext = createContext<StoreValue | null>(null);
+export const StoreContext = createContext<StoreValue | null>(null);
 
-export function StoreProvider({ children }: { children: React.ReactNode }) {
+export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<State>(() => createInitialState());
   const [hydrated, setHydrated] = useState(false);
   const { locale } = useT();
@@ -473,8 +486,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<StoreValue>(
     () => ({
-      hydrated, state, user, users: USERS, evaluationOf, setUser, check, upload, correct, submit, approve, reject,
+      mode: "demo", hydrated, state, user, users: USERS, evaluationOf, setUser, check, upload, correct, submit, approve, reject,
       returnToAp, addComment, exportApproved, updateSettings, postGoodsReceipt, resetDemo,
+      runAnalyst: (inv: Invoice) => analyse(inv, evaluationOf(inv), user.role),
+      ask: (q: string) => answer(user.role, q),
+      knowledgeDocs: KNOWLEDGE,
+      auditChain: null,
+      refresh: () => {},
     }),
     [hydrated, state, user, evaluationOf, setUser, check, upload, correct, submit, approve, reject, returnToAp, addComment, exportApproved, updateSettings, postGoodsReceipt, resetDemo],
   );

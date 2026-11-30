@@ -1,7 +1,7 @@
 // Core domain types for the OPUS demo.
 // Monetary values are always integer cents (never binary floating point).
 
-export type Role = "clerk" | "approver" | "manager" | "admin";
+export type Role = "clerk" | "approver" | "manager" | "admin" | "auditor";
 
 export interface User {
   id: string;
@@ -20,7 +20,7 @@ export type InvoiceStatus =
   | "rejected"
   | "exported";
 
-export type SourceFormat = "xrechnung-ubl" | "xrechnung-cii" | "pdf";
+export type SourceFormat = "xrechnung-ubl" | "xrechnung-cii" | "zugferd" | "pdf";
 
 export type HeaderField =
   | "number"
@@ -94,6 +94,21 @@ export interface Invoice {
   decidedAt?: string;
   exportedAt?: string;
   rawXml?: string;
+  /** Present only in live (API) mode: server-side evaluation and allowed actions */
+  live?: LiveInvoiceInfo;
+}
+
+export interface LiveInvoiceInfo {
+  uuid: string;
+  version: number;
+  actions: Record<string, { allowed: boolean; reason: string }>;
+  validation: { ruleset: string; results: { id: string; name: string; severity: string; message: string }[]; errors: number; warnings: number } | null;
+  match: Record<string, unknown> | null;
+  reasons: string[];
+  conformance: { rule: string; level: string; message: string; source?: string }[];
+  erpReference: string;
+  sourceChannel: string;
+  extractionMethod: string;
 }
 
 export interface Supplier {

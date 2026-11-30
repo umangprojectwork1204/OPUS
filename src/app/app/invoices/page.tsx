@@ -57,8 +57,8 @@ function InvoicesInner() {
   const approved = state.invoices.filter((i) => i.status === "approved");
   const canExport = check("export");
 
-  const doExport = () => {
-    const res = exportApproved(approved.map((i) => i.id));
+  const doExport = async () => {
+    const res = await exportApproved(approved.map((i) => i.id));
     if (!res.ok || !res.csv) return toast(res.reason ?? "Export failed", "error");
     const blob = new Blob(["﻿" + res.csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");

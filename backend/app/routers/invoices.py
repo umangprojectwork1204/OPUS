@@ -87,7 +87,15 @@ def detail(s: Session, ctx: Ctx, inv: Invoice) -> dict:
         "match": run.match if run else None,
         "reasons": services.reasons(run) if run else [],
         "actions": actions(s, ctx, inv),
+        "history": _history(s, ctx, inv),
     }
+
+
+def _history(s: Session, ctx: Ctx, inv: Invoice) -> list[dict]:
+    rows = s.execute(select(AuditEvent).where(AuditEvent.tenant_id == ctx.tenant_id, AuditEvent.entity_type == "invoice",
+                                              AuditEvent.entity_id == inv.display_id).order_by(AuditEvent.seq)).scalars()
+    return [{"seq": e.seq, "at": e.at.isoformat(), "actor": e.actor_name, "role": e.actor_role, "action": e.action,
+             "detail": e.detail, "hash": e.hash, "prev_hash": e.prev_hash} for e in rows]
 
 
 @router.post("/upload", status_code=201)
@@ -105,6 +113,7 @@ def list_invoices(
     q: str | None = Query(default=None, max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    expand: bool = Query(default=False, description="Return full invoice details (for UI clients)"),
     ctx: Ctx = Depends(require(Perm.INVOICE_READ)),
     s: Session = Depends(get_db),
 ):
@@ -119,7 +128,8 @@ def list_invoices(
                               Invoice.supplier_name.ilike(like), Invoice.po_number.ilike(like)))
     total = s.execute(select(func.count()).select_from(stmt.subquery())).scalar_one()
     rows = s.execute(stmt.order_by(Invoice.received_at.desc()).limit(limit).offset(offset)).scalars().all()
-    return {"items": [summary(i, services.latest_run(s, i)) for i in rows], "total": total, "limit": limit, "offset": offset}
+    items = [detail(s, ctx, i) if expand else summary(i, services.latest_run(s, i)) for i in rows]
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/{ref}")

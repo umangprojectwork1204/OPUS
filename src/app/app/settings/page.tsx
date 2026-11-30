@@ -19,10 +19,10 @@ const MATRIX: { action: Action; en: string; de: string }[] = [
   { action: "export", en: "Export to ERP (CSV)", de: "Export ins ERP (CSV)" },
   { action: "settings", en: "Change settings", de: "Einstellungen ändern" },
 ];
-const ROLES: Role[] = ["clerk", "approver", "manager", "admin"];
+const ROLES: Role[] = ["clerk", "approver", "manager", "admin", "auditor"];
 
 export default function SettingsPage() {
-  const { state, check, updateSettings, resetDemo, users } = useStore();
+  const { state, check, updateSettings, resetDemo, users, mode } = useStore();
   const { t, L } = useT();
   const toast = useToast();
   const s = state.settings;
@@ -34,7 +34,7 @@ export default function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const allowed = check("settings");
 
-  const save = () => {
+  const save = async () => {
     const p = Number(price.replace(",", "."));
     const qn = Number(qty.replace(",", "."));
     const c = Number(conf);
@@ -42,7 +42,7 @@ export default function SettingsPage() {
     if (!(p >= 0 && p <= 20) || !(qn >= 0 && qn <= 20)) return toast(L("Tolerances must be between 0 and 20%.", "Toleranzen müssen zwischen 0 und 20 % liegen."), "error");
     if (!(c >= 50 && c <= 99)) return toast(L("Confidence threshold must be between 50 and 99%.", "Schwelle muss zwischen 50 und 99 % liegen."), "error");
     if (th === null || th <= 0) return toast(L("Enter a valid approval threshold.", "Gültige Freigabegrenze eingeben."), "error");
-    const r = updateSettings({ priceTolerancePct: p, qtyTolerancePct: qn, secondApprovalThresholdCents: th, lowConfidenceThreshold: c / 100, requireGoodsReceipt: gr });
+    const r = await updateSettings({ priceTolerancePct: p, qtyTolerancePct: qn, secondApprovalThresholdCents: th, lowConfidenceThreshold: c / 100, requireGoodsReceipt: gr });
     toast(r.ok ? L("Settings saved and logged.", "Einstellungen gespeichert und protokolliert.") : r.reason ?? "Error", r.ok ? "success" : "error");
   };
 
@@ -98,11 +98,11 @@ export default function SettingsPage() {
             </table>
           </div>
           <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500 dark:border-slate-800">
-            {L("Demo users", "Demo-Benutzer")}: {users.map((u) => `${u.name} (${t(`role.${u.role}`)})`).join(" · ")}
+            {mode === "live" ? L("Members", "Mitglieder") : L("Demo users", "Demo-Benutzer")}: {users.map((u) => `${u.name} (${t(`role.${u.role}`)})`).join(" · ")}
           </div>
         </Card>
 
-        <Card className="xl:col-span-2">
+        {mode === "demo" && <Card className="xl:col-span-2">
           <CardHeader title={L("Demo data", "Demo-Daten")} subtitle={L("Everything is stored only in this browser (localStorage)", "Alles wird nur in diesem Browser gespeichert (localStorage)")} />
           <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap gap-2 text-xs">
@@ -113,7 +113,7 @@ export default function SettingsPage() {
             </div>
             <Button variant="secondary" onClick={() => setConfirmReset(true)}><RotateCcw className="size-4" /> {L("Reset demo data", "Demo-Daten zurücksetzen")}</Button>
           </div>
-        </Card>
+        </Card>}
       </div>
 
       <Modal

@@ -24,6 +24,7 @@ export const en = {
   "role.approver": "Approver",
   "role.manager": "Finance Manager",
   "role.admin": "System Admin",
+  "role.auditor": "Auditor (read-only)",
   // statuses
   "status.exception": "Needs review",
   "status.on_hold": "On hold",

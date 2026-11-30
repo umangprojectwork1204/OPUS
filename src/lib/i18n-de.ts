@@ -24,6 +24,7 @@ export const de: Record<keyof typeof en, string> = {
   "role.approver": "Freigeber",
   "role.manager": "Leitung Finanzen",
   "role.admin": "Systemadministration",
+  "role.auditor": "Revision (nur lesend)",
   "status.exception": "Prüfung nötig",
   "status.on_hold": "Wartestellung",
   "status.awaiting_approval": "Wartet auf Freigabe",

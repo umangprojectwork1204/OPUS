@@ -24,6 +24,7 @@ const ROLE_ACTIONS: Record<Role, Action[]> = {
   approver: ["approve", "reject", "return", "comment"],
   manager: ["approve", "reject", "return", "export", "comment", "settings"],
   admin: ["settings", "comment"],
+  auditor: [],
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -31,6 +32,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   approver: "Approver",
   manager: "Finance Manager",
   admin: "System Admin",
+  auditor: "Auditor",
 };
 
 export function roleCan(role: Role, action: Action): boolean {

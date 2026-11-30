@@ -4,16 +4,16 @@ import { BookOpen, Lock, Search, ShieldCheck } from "lucide-react";
 import { Button, Card, CardHeader, PageHeader, Pill, cn, inputCls } from "@/components/ui";
 import { useStore } from "@/lib/store";
 import { useT } from "@/lib/i18n";
-import { KNOWLEDGE, answer, chunks, type Answer } from "@/lib/knowledge";
+import { KNOWLEDGE, chunks, type Answer } from "@/lib/knowledge";
 
 export default function KnowledgePage() {
-  const { user } = useStore();
+  const { user, ask: askStore, knowledgeDocs } = useStore();
   const { t, L } = useT();
   const [q, setQ] = useState("");
   const [result, setResult] = useState<(Answer & { question: string }) | null>(null);
   const [openDoc, setOpenDoc] = useState<string | null>(null);
-  const visible = useMemo(() => KNOWLEDGE.filter((d) => d.allowedRoles.includes(user.role)), [user.role]);
-  const hidden = KNOWLEDGE.length - visible.length;
+  const visible = useMemo(() => knowledgeDocs.filter((d) => d.allowedRoles.includes(user.role)), [knowledgeDocs, user.role]);
+  const hidden = knowledgeDocs === KNOWLEDGE ? KNOWLEDGE.length - visible.length : 0;
 
   const examples = [
     L("Which price tolerance applies?", "Welche Toleranz gilt für Preisabweichungen?"),
@@ -21,10 +21,10 @@ export default function KnowledgePage() {
     L("What happens if the goods receipt is missing?", "Was passiert, wenn der Wareneingang fehlt?"),
     L("How are supplier bank detail changes confirmed?", "Wie werden Änderungen der Bankverbindung bestätigt?"),
   ];
-  const ask = (question: string) => {
+  const ask = async (question: string) => {
     if (question.trim().length < 3) return;
     setQ(question);
-    setResult({ ...answer(user.role, question), question });
+    setResult({ ...(await askStore(question)), question });
   };
 
   return (
