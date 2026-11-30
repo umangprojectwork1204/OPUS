@@ -28,6 +28,7 @@ class Perm(StrEnum):
     AGENT_RUN = "agent:run"
     KNOWLEDGE_READ = "knowledge:read"
     KNOWLEDGE_WRITE = "knowledge:write"
+    INTEGRATIONS_MANAGE = "integrations:manage"
 
 
 _COMMON = {Perm.INVOICE_READ, Perm.MASTERDATA_READ, Perm.ANALYTICS_READ, Perm.KNOWLEDGE_READ}
@@ -40,10 +41,10 @@ ROLE_PERMS: dict[Role, set[Perm]] = {
     Role.APPROVER: _COMMON | {Perm.INVOICE_DECIDE, Perm.INVOICE_COMMENT, Perm.AGENT_RUN},
     Role.MANAGER: _COMMON | {
         Perm.INVOICE_DECIDE, Perm.INVOICE_EXPORT, Perm.INVOICE_COMMENT, Perm.AGENT_RUN,
-        Perm.SETTINGS_WRITE, Perm.AUDIT_READ, Perm.KNOWLEDGE_WRITE,
+        Perm.SETTINGS_WRITE, Perm.AUDIT_READ, Perm.KNOWLEDGE_WRITE, Perm.INTEGRATIONS_MANAGE,
     },
     # Admins configure the system but take no financial decisions (separation of duties).
-    Role.ADMIN: _COMMON | {Perm.SETTINGS_WRITE, Perm.USERS_MANAGE, Perm.AUDIT_READ, Perm.KNOWLEDGE_WRITE},
+    Role.ADMIN: _COMMON | {Perm.SETTINGS_WRITE, Perm.USERS_MANAGE, Perm.AUDIT_READ, Perm.KNOWLEDGE_WRITE, Perm.INTEGRATIONS_MANAGE},
     Role.AUDITOR: _COMMON | {Perm.AUDIT_READ},
 }
 

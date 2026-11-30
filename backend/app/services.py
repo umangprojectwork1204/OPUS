@@ -11,7 +11,8 @@ from sqlalchemy.orm import Session
 from . import audit
 from .config import get_settings
 from .deps import Ctx
-from .domain import matching, validation, workflow, xinvoice
+from .domain import conformance, matching, validation, workflow, xinvoice
+from .integrations import kosit
 from .domain.money import cents_to_str, parse_user_money
 from .domain.types import InvoiceData, LineData, MatchSettings, POData, POLineData, PriorInvoice
 from .errors import ApiError
@@ -62,6 +63,8 @@ def to_data(inv: Invoice) -> InvoiceData:
         lines=[LineData(description=l.description, quantity=Decimal(l.quantity), unit_price_cents=l.unit_price_cents,
                         vat_rate=Decimal(l.vat_rate), sku=l.sku, unit=l.unit, line_no=l.line_no) for l in inv.lines],
         evidence=inv.evidence or {}, reviewed_fields={c.field for c in inv.corrections}, received_at=inv.received_at,
+        structured=inv.format in ("xrechnung-ubl", "xrechnung-cii", "zugferd"),
+        conformance_failures=conformance.failures(inv.conformance or []),
     )
 
 
@@ -175,7 +178,7 @@ def detect_kind(filename: str, data: bytes) -> str:
     raise ApiError(415, "unsupported_type", "Unsupported file. Upload XRechnung XML (UBL/CII) or a PDF invoice.")
 
 
-def ingest(s: Session, ctx: Ctx, filename: str, data: bytes) -> Invoice:
+def ingest(s: Session, ctx: Ctx, filename: str, data: bytes, source: str = "upload", sender: str = "") -> Invoice:
     cfg = get_settings()
     if not data:
         raise ApiError(422, "empty_file", "The file is empty.")
@@ -192,34 +195,50 @@ def ingest(s: Session, ctx: Ctx, filename: str, data: bytes) -> Invoice:
 
     parsed = None
     extraction = None
-    if kind == "xml":
-        try:
+    xml_for_validation: bytes | None = None
+    try:
+        if kind == "xml":
             parsed = xinvoice.parse(data)
-        except xinvoice.ParseError as e:
-            audit.record(s, ctx.tenant_id, "upload.rejected", actor_id=ctx.user_id, actor_name=ctx.name,
-                         actor_role=ctx.role, detail=f"{safe_name}: {e}", correlation_id=ctx.correlation_id)
-            s.commit()  # keep the audit record even though the request fails
-            raise ApiError(422, "invalid_xml", str(e))
+            xml_for_validation = data
+        else:
+            parsed = xinvoice.parse_hybrid_pdf(data)  # ZUGFeRD / Factur-X: embedded XML wins over the PDF text
+            if parsed:
+                xml_for_validation = xinvoice.extract_embedded_xml(data)[1]
+    except xinvoice.ParseError as e:
+        audit.record(s, ctx.tenant_id, "upload.rejected", actor_id=ctx.user_id, actor_name=ctx.name,
+                     actor_role=ctx.role, detail=f"{safe_name}: {e}", correlation_id=ctx.correlation_id)
+        s.commit()  # keep the audit record even though the request fails
+        raise ApiError(422, "invalid_xml", str(e))
+    if parsed:
         kind = parsed.format
     else:
         extraction = extract_text(pdf_text(data))
 
     ts = tenant_settings(s, ctx.tenant_id)
-    key = get_storage().put(ctx.tenant_id, data, ".pdf" if kind == "pdf" else ".xml")
-    doc = Document(tenant_id=ctx.tenant_id, filename=safe_name, content_type="application/pdf" if kind == "pdf" else "application/xml",
+    is_pdf = kind in ("pdf", "zugferd")
+    key = get_storage().put(ctx.tenant_id, data, ".pdf" if is_pdf else ".xml")
+    doc = Document(tenant_id=ctx.tenant_id, filename=safe_name, content_type="application/pdf" if is_pdf else "application/xml",
                    kind=kind, size_bytes=len(data), sha256=digest, storage_key=key, uploaded_by=ctx.user_id,
+                   source=source, sender=sender[:254],
                    retain_until=date.today() + timedelta(days=365 * ts.retention_years))
     s.add(doc)
     s.flush()
 
     inv = Invoice(tenant_id=ctx.tenant_id, display_id=next_display_id(s, ctx.tenant_id), document_id=doc.id,
-                  format=kind, uploaded_by=ctx.user_id, status="received", received_at=datetime.now(timezone.utc))
+                  format=kind, uploaded_by=ctx.user_id, status="received", received_at=datetime.now(timezone.utc),
+                  source_channel=source)
     if parsed:
         inv.invoice_number, inv.supplier_name, inv.supplier_vat_id = parsed.invoice_number, parsed.supplier_name, parsed.supplier_vat_id
         inv.issue_date, inv.due_date, inv.currency, inv.po_number = parsed.issue_date, parsed.due_date, parsed.currency, parsed.po_number
         inv.net_cents, inv.vat_cents, inv.gross_cents = parsed.net_cents, parsed.vat_cents, parsed.gross_cents
-        inv.evidence, inv.extraction_method = parsed.evidence, "xml-parser-1.0"
+        inv.evidence, inv.extraction_method = parsed.evidence, "xml-parser-1.1"
         lines = parsed.lines
+        inv.conformance = [r.as_dict() for r in conformance.check(parsed)]
+        report = kosit.validate(xml_for_validation) if xml_for_validation else None
+        if report and report.performed:
+            inv.conformance.append({"rule": "KOSIT", "level": "ok" if report.valid else "fail", "source": "kosit",
+                                    "message": "Official KoSIT validation " + ("accepted." if report.valid else "rejected."),
+                                    "details": report.messages[:20]})
     else:
         g = extraction.get
         inv.invoice_number, inv.supplier_name = g("invoice_number", ""), g("supplier_name", "")
@@ -238,7 +257,7 @@ def ingest(s: Session, ctx: Ctx, filename: str, data: bytes) -> Invoice:
 
     audit.record(s, ctx.tenant_id, "invoice.uploaded", actor_id=ctx.user_id, actor_name=ctx.name, actor_role=ctx.role,
                  entity_type="invoice", entity_id=inv.display_id, correlation_id=ctx.correlation_id,
-                 detail=f"{safe_name} uploaded ({kind}, {len(data)} bytes, sha256 {digest[:12]}…).")
+                 detail=f"{safe_name} received via {source}{f' from {sender}' if sender else ''} ({kind}, {len(data)} bytes, sha256 {digest[:12]}…).")
     audit.record(s, ctx.tenant_id, "invoice.extracted", entity_type="invoice", entity_id=inv.display_id,
                  correlation_id=ctx.correlation_id,
                  detail=f"Method {inv.extraction_method}; {len(inv.lines)} line(s)"

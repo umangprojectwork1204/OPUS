@@ -83,6 +83,7 @@ class TenantSettings(TenantOwned, Base):
     low_confidence_pct: Mapped[int] = mapped_column(Integer, default=85)
     require_goods_receipt: Mapped[bool] = mapped_column(Boolean, default=True)
     retention_years: Mapped[int] = mapped_column(Integer, default=10)
+    email_allowed_domains: Mapped[list] = mapped_column(JSON, default=list)  # empty = accept any sender
     version: Mapped[int] = mapped_column(Integer, default=1)
 
 
@@ -155,6 +156,8 @@ class Document(TenantOwned, Base):
     size_bytes: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64))
     storage_key: Mapped[str] = mapped_column(String(255))
+    source: Mapped[str] = mapped_column(String(20), default="upload")  # upload | email | api
+    sender: Mapped[str] = mapped_column(String(254), default="")
     uploaded_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     retain_until: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -185,6 +188,9 @@ class Invoice(TenantOwned, Base):
     format: Mapped[str] = mapped_column(String(20))
     extraction_method: Mapped[str] = mapped_column(String(40), default="")
     evidence: Mapped[dict] = mapped_column(JSON, default=dict)  # field -> {confidence, source}
+    conformance: Mapped[list] = mapped_column(JSON, default=list)  # EN 16931 / XRechnung check results
+    source_channel: Mapped[str] = mapped_column(String(20), default="upload")
+    erp_reference: Mapped[str] = mapped_column(String(60), default="")
     variance_justification: Mapped[str] = mapped_column(Text, default="")
     variance_by: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("users.id"), nullable=True)
     uploaded_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
@@ -318,8 +324,67 @@ class KnowledgeChunk(TenantOwned, Base):
     text: Mapped[str] = mapped_column(Text)
 
 
+# ------------------------------------------------------------------ integrations (Phase 11)
+class ApiKey(TenantOwned, Base):
+    """Machine credentials (email gateway, ERP, scripts). Only a SHA-256 hash is stored."""
+
+    __tablename__ = "api_keys"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    name: Mapped[str] = mapped_column(String(120))
+    prefix: Mapped[str] = mapped_column(String(24))  # shown in UI to identify a key
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    scopes: Mapped[list] = mapped_column(JSON)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IntegrationConnection(TenantOwned, Base):
+    __tablename__ = "integration_connections"
+    __table_args__ = (UniqueConstraint("tenant_id", "name"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(30))  # csv | mock_erp | webhook
+    name: Mapped[str] = mapped_column(String(120))
+    config: Mapped[dict] = mapped_column(JSON, default=dict)  # non-secret settings
+    secret_enc: Mapped[str] = mapped_column(Text, default="")  # Fernet-encrypted secret
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+
+
+class ExportJob(TenantOwned, Base):
+    __tablename__ = "export_jobs"
+    __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    connection_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("integration_connections.id"))
+    idempotency_key: Mapped[str] = mapped_column(String(80))
+    invoice_ids: Mapped[list] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="pending")  # pending | succeeded | failed | dead_letter
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_by: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EmailMessage(TenantOwned, Base):
+    __tablename__ = "email_messages"
+    __table_args__ = (UniqueConstraint("tenant_id", "message_id"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    message_id: Mapped[str] = mapped_column(String(300))
+    sender: Mapped[str] = mapped_column(String(254))
+    subject: Mapped[str] = mapped_column(String(300), default="")
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    status: Mapped[str] = mapped_column(String(20))  # processed | rejected | partial
+    detail: Mapped[list] = mapped_column(JSON, default=list)  # per attachment result
+
+
 TENANT_TABLES = [
     "tenant_settings", "suppliers", "purchase_orders", "po_lines", "goods_receipts", "gr_lines",
     "documents", "invoices", "invoice_lines", "field_corrections", "comments", "validation_runs",
     "approval_decisions", "audit_events", "agent_runs", "knowledge_documents", "knowledge_chunks",
+    "api_keys", "integration_connections", "export_jobs", "email_messages",
 ]

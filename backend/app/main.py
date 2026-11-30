@@ -11,7 +11,7 @@ from sqlalchemy import text
 from . import errors
 from .config import get_settings
 from .db import get_engine
-from .routers import admin, ai, analytics, auth, invoices, masterdata
+from .routers import admin, ai, analytics, auth, integrations, invoices, masterdata
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 _RID = re.compile(r"^[A-Za-z0-9\-]{8,64}$")
@@ -29,7 +29,7 @@ def create_app() -> FastAPI:
     )
     errors.install(app)
     app.add_middleware(CORSMiddleware, allow_origins=s.cors_origins, allow_credentials=False,
-                       allow_methods=["GET", "POST", "PUT", "PATCH"], allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+                       allow_methods=["GET", "POST", "PUT", "PATCH"], allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-API-Key", "Idempotency-Key"],
                        expose_headers=["X-Request-ID", "Content-Disposition"])
 
     @app.middleware("http")
@@ -45,7 +45,7 @@ def create_app() -> FastAPI:
         return response
 
     api = "/api/v1"
-    for r in (auth.router, invoices.router, masterdata.router, admin.router, analytics.router, ai.router):
+    for r in (auth.router, invoices.router, masterdata.router, admin.router, analytics.router, ai.router, integrations.router):
         app.include_router(r, prefix=api)
 
     @app.get("/health", tags=["ops"])

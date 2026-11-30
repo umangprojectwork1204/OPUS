@@ -2,7 +2,8 @@
 
 Security: parsed with defusedxml (no external entities, no DTDs, no entity expansion).
 Scope: reads the business terms OPUS needs. It does NOT replace full EN 16931 / XRechnung
-schematron validation (official KoSIT validator) — that is a separate, planned step."""
+schematron validation — see domain/conformance.py (selected rules) and integrations/kosit.py
+(optional connector to the official KoSIT validator)."""
 
 from dataclasses import dataclass, field
 from datetime import date
@@ -34,6 +35,17 @@ class ParsedInvoice:
     gross_cents: int
     lines: list[LineData] = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
+    # Additional business terms used for EN 16931 / XRechnung conformance checks
+    customization_id: str = ""      # BT-24
+    type_code: str = ""             # BT-3
+    buyer_reference: str = ""       # BT-10 (Leitweg-ID / buyer reference)
+    buyer_name: str = ""            # BT-44
+    seller_country: str = ""        # BT-40
+    buyer_country: str = ""         # BT-55
+    payment_means_code: str = ""    # BT-81
+    payee_iban: str = ""            # BT-84
+    seller_contact: bool = False    # BG-6 present
+    line_net_sum_cents: int | None = None  # BT-106
 
 
 def _local(tag: str) -> str:
@@ -113,7 +125,21 @@ def _ubl(root: Element) -> ParsedInvoice:
             vat_rate=to_decimal(_text(l, "Item/ClassifiedTaxCategory/Percent") or "0"),
         ))
     vat_total = next((v for v in (parse_money(_text(t, "TaxAmount")) for t in _kids(root, "TaxTotal")) if v is not None), 0)
-    return ParsedInvoice(
+    pm = _kids(root, "PaymentMeans")
+    extra = dict(
+        customization_id=_text(root, "CustomizationID"),
+        type_code=_text(root, "InvoiceTypeCode"),
+        buyer_reference=_text(root, "BuyerReference"),
+        buyer_name=_text(root, "AccountingCustomerParty/Party/PartyLegalEntity/RegistrationName")
+        or _text(root, "AccountingCustomerParty/Party/PartyName/Name"),
+        seller_country=_text(party, "PostalAddress/Country/IdentificationCode"),
+        buyer_country=_text(root, "AccountingCustomerParty/Party/PostalAddress/Country/IdentificationCode"),
+        payment_means_code=_text(pm[0], "PaymentMeansCode") if pm else "",
+        payee_iban=_text(pm[0], "PayeeFinancialAccount/ID") if pm else "",
+        seller_contact=_at(party, "Contact") is not None,
+        line_net_sum_cents=parse_money(_text(root, "LegalMonetaryTotal/LineExtensionAmount")),
+    )
+    return ParsedInvoice(**extra,
         format="xrechnung-ubl",
         invoice_number=_text(root, "ID"),
         supplier_name=_text(party, "PartyLegalEntity/RegistrationName") or _text(party, "PartyName/Name"),
@@ -152,6 +178,20 @@ def _cii(root: Element) -> ParsedInvoice:
             vat = (idel.text or "").strip()
             break
     sums = _at(settlement, "SpecifiedTradeSettlementHeaderMonetarySummation")
+    buyer = _at(agreement, "BuyerTradeParty")
+    pm = _at(settlement, "SpecifiedTradeSettlementPaymentMeans")
+    extra = dict(
+        customization_id=_text(root, "ExchangedDocumentContext/GuidelineSpecifiedDocumentContextParameter/ID"),
+        type_code=_text(root, "ExchangedDocument/TypeCode"),
+        buyer_reference=_text(agreement, "BuyerReference"),
+        buyer_name=_text(buyer, "Name"),
+        seller_country=_text(seller, "PostalTradeAddress/CountryID"),
+        buyer_country=_text(buyer, "PostalTradeAddress/CountryID"),
+        payment_means_code=_text(pm, "TypeCode"),
+        payee_iban=_text(pm, "PayeePartyCreditorFinancialAccount/IBANID"),
+        seller_contact=_at(seller, "DefinedTradeContact") is not None,
+        line_net_sum_cents=parse_money(_text(sums, "LineTotalAmount")),
+    )
     lines = []
     for i, l in enumerate(_kids(tx, "IncludedSupplyChainTradeLineItem"), start=1):
         qty_el = _at(l, "SpecifiedLineTradeDelivery/BilledQuantity")
@@ -165,6 +205,7 @@ def _cii(root: Element) -> ParsedInvoice:
             vat_rate=to_decimal(_text(l, "SpecifiedLineTradeSettlement/ApplicableTradeTax/RateApplicablePercent") or "0"),
         ))
     return ParsedInvoice(
+        **extra,
         format="xrechnung-cii",
         invoice_number=_text(root, "ExchangedDocument/ID"),
         supplier_name=_text(seller, "Name"),
@@ -191,6 +232,36 @@ def _cii(root: Element) -> ParsedInvoice:
     )
 
 
-def is_zugferd_pdf(data: bytes) -> bool:
-    """Cheap signal: hybrid ZUGFeRD/Factur-X PDFs embed an XML attachment with one of these names."""
-    return any(n in data for n in (b"factur-x.xml", b"zugferd-invoice.xml", b"xrechnung.xml", b"ZUGFeRD-invoice.xml"))
+HYBRID_NAMES = ("factur-x.xml", "zugferd-invoice.xml", "xrechnung.xml", "zugferd_invoice.xml")
+
+
+def extract_embedded_xml(pdf_bytes: bytes) -> tuple[str, bytes] | None:
+    """Return (attachment name, xml bytes) for ZUGFeRD / Factur-X hybrid PDFs, else None."""
+    import io
+
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        attachments = reader.attachments  # name -> list[bytes]
+    except Exception:
+        return None
+    for name, payloads in attachments.items():
+        if name.lower() in HYBRID_NAMES and payloads:
+            data = payloads[0]
+            if len(data) <= 5_000_000:
+                return name, data
+    return None
+
+
+def parse_hybrid_pdf(pdf_bytes: bytes) -> ParsedInvoice | None:
+    """ZUGFeRD / Factur-X: the embedded CII XML is the legally relevant part; parse it deterministically."""
+    found = extract_embedded_xml(pdf_bytes)
+    if not found:
+        return None
+    name, xml = found
+    parsed = parse(xml)
+    parsed.format = "zugferd"
+    for ev in parsed.evidence.values():
+        ev["source"] = f"{name} (embedded) · {ev['source']}"
+    return parsed

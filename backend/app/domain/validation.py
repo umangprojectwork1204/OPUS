@@ -8,7 +8,7 @@ from decimal import Decimal
 from .money import fmt, line_net, vat_of
 from .types import InvoiceData, PriorInvoice
 
-RULESET_VERSION = "DE-AP-1.1.0"
+RULESET_VERSION = "DE-AP-1.2.0"
 ALLOWED_DE_VAT_RATES = {Decimal("0"), Decimal("7"), Decimal("19")}
 
 
@@ -146,6 +146,16 @@ def validate(inv: InvoiceData, ctx: ValidationContext) -> list[RuleResult]:
     # R12 (new in 1.1.0): currency must be EUR for the German MVP scope
     r.append(RuleResult("R12", "Currency supported", "pass" if inv.currency == "EUR" else "warning",
                         "EUR invoice." if inv.currency == "EUR" else f"Currency {inv.currency} is outside the MVP scope (EUR)."))
+    # R13 (new in 1.2.0): structured e-invoice conformance (selected EN 16931 / XRechnung rules)
+    if not inv.structured:
+        r.append(RuleResult("R13", "E-invoice conformance", "skipped",
+                            "Not a structured e-invoice (PDF/paper). Check whether an e-invoice was required for this transaction."))
+    elif inv.conformance_failures:
+        r.append(RuleResult("R13", "E-invoice conformance", "warning",
+                            f"{inv.conformance_failures} selected EN 16931/XRechnung rule(s) failed — see conformance details."))
+    else:
+        r.append(RuleResult("R13", "E-invoice conformance", "pass",
+                            "Selected EN 16931/XRechnung rules passed (subset; not a full KoSIT validation)."))
     return r
 
 

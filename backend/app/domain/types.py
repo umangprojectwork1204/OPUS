@@ -33,6 +33,8 @@ class InvoiceData:
     evidence: dict = field(default_factory=dict)
     reviewed_fields: set[str] = field(default_factory=set)
     received_at: datetime | None = None
+    structured: bool = False
+    conformance_failures: int | None = None  # None = not checked
 
 
 @dataclass

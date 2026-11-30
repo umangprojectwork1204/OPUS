@@ -72,6 +72,7 @@ def detail(s: Session, ctx: Ctx, inv: Invoice) -> dict:
         "lines": [{"line_no": l.line_no, "sku": l.sku, "description": l.description, "quantity": str(l.quantity),
                    "unit": l.unit, "unit_price_cents": l.unit_price_cents, "vat_rate": str(l.vat_rate)} for l in inv.lines],
         "evidence": inv.evidence, "extraction_method": inv.extraction_method,
+        "conformance": inv.conformance or [], "source_channel": inv.source_channel, "erp_reference": inv.erp_reference,
         "document": {"filename": doc.filename, "kind": doc.kind, "size_bytes": doc.size_bytes, "sha256": doc.sha256} if doc else None,
         "corrections": [{"field": c.field, "old_value": c.old_value, "new_value": c.new_value, "reason": c.reason,
                          "by": names.get(c.by, ""), "at": c.at.isoformat()} for c in inv.corrections],

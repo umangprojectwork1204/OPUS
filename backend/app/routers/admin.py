@@ -4,7 +4,9 @@ import secrets
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, EmailStr, Field
+import re
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -21,7 +23,8 @@ router = APIRouter(tags=["admin"])
 def _settings_out(ts) -> dict:
     return {"price_tolerance_pct": str(ts.price_tolerance_pct), "qty_tolerance_pct": str(ts.qty_tolerance_pct),
             "approval_threshold_cents": ts.approval_threshold_cents, "low_confidence_pct": ts.low_confidence_pct,
-            "require_goods_receipt": ts.require_goods_receipt, "retention_years": ts.retention_years, "version": ts.version}
+            "require_goods_receipt": ts.require_goods_receipt, "retention_years": ts.retention_years,
+            "email_allowed_domains": ts.email_allowed_domains or [], "version": ts.version}
 
 
 @router.get("/settings")
@@ -36,7 +39,21 @@ class SettingsIn(BaseModel):
     low_confidence_pct: int | None = Field(default=None, ge=50, le=99)
     require_goods_receipt: bool | None = None
     retention_years: int | None = Field(default=None, ge=1, le=30)
+    email_allowed_domains: list[str] | None = Field(default=None, max_length=50)
     version: int
+
+    @field_validator("email_allowed_domains")
+    @classmethod
+    def _domains(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return v
+        out = []
+        for d in v:
+            d = d.strip().lower().lstrip("@")
+            if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", d):
+                raise ValueError(f"Invalid domain: {d}")
+            out.append(d)
+        return sorted(set(out))
 
 
 @router.put("/settings")

@@ -25,13 +25,22 @@ class Settings(BaseSettings):
     storage_dir: str = "./var/storage"
     max_upload_bytes: int = 10 * 1024 * 1024
 
-    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:4173"]
+    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:4173"]  # OPUS_CORS_ORIGINS='["https://…"]'
+    log_format: str = "text"  # "json" for structured logs in production
 
     # Extraction for PDFs: "heuristic" (no AI, always available), "ollama" (local LLM), "ensemble" (both, compared)
     extractor: str = "heuristic"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen2.5:7b-instruct"
     llm_timeout_seconds: float = 60.0
+
+    # Optional official XRechnung validation (KoSIT validator in daemon mode); empty = disabled
+    kosit_url: str = ""
+
+    # Integrations
+    secret_key: str = Field(default="dev-only-secret-key-change-me-0123456789", min_length=32)  # encrypts connector secrets
+    webhook_timeout_seconds: float = 10.0
+    export_max_attempts: int = 3
 
     # Agent / RAG answer generation: "none" (deterministic templates) or "ollama"
     llm_provider: str = "none"
@@ -43,6 +52,6 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     s = Settings()
-    if s.is_production() and s.jwt_secret.startswith("dev-only"):
-        raise RuntimeError("OPUS_JWT_SECRET must be set in production")
+    if s.is_production() and (s.jwt_secret.startswith("dev-only") or s.secret_key.startswith("dev-only")):
+        raise RuntimeError("OPUS_JWT_SECRET and OPUS_SECRET_KEY must be set in production")
     return s
