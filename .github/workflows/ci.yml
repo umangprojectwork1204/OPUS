@@ -22,8 +22,8 @@ jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run typecheck
@@ -47,8 +47,8 @@ jobs:
       OPUS_TEST_PG_HOST: localhost
       OPUS_TEST_PG_PORT: "5432"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/pyproject.toml }
       - run: ../scripts/ci-db-setup.sh
       - run: pip install -e ".[dev]" pip-audit
@@ -74,10 +74,10 @@ jobs:
       OPUS_DATABASE_URL: postgresql+psycopg://opus_app:opus@localhost:5432/opus
       OPUS_MIGRATION_DATABASE_URL: postgresql+psycopg://opus_owner:opus@localhost:5432/opus
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22, cache: npm }
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.13", cache: pip, cache-dependency-path: backend/pyproject.toml }
       - run: scripts/ci-db-setup.sh
       - run: npm ci && npx playwright install --with-deps chromium
